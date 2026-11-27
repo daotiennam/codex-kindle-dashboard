@@ -1,0 +1,41 @@
+name: Render Kindle dashboard
+on:
+  workflow_dispatch:
+  schedule:
+    # Vietnam UTC+7: 08:00–23:45 every 15 minutes; 00:00 and 04:00.
+    - cron: '*/15 1-16 * * *'
+    - cron: '0 17,21 * * *'
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  render:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow
+      - name: Fetch private data and render
+        env:
+          GAS_WEBAPP_URL: ${{ secrets.GAS_WEBAPP_URL }}
+          GAS_READ_TOKEN: ${{ secrets.GAS_READ_TOKEN }}
+          PAGES_SECRET_PATH: ${{ secrets.PAGES_SECRET_PATH }}
+        run: |
+          python render.py --url "$GAS_WEBAPP_URL"
+          printf '<!doctype html><meta http-equiv="refresh" content="0;url=dash.png"><title>Dashboard</title>' > "site/$PAGES_SECRET_PATH/index.html"
+          touch site/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
