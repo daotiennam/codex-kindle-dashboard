@@ -1,0 +1,231 @@
+from __future__ import annotations
+
+import json
+import argparse
+import os
+import sys
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+from PIL import Image, ImageDraw, ImageFont
+
+WIDTH, HEIGHT = 1236, 1648
+SCALE = 2
+BLACK, DARK, MID, LIGHT, PALE, WHITE = 12, 48, 110, 190, 232, 255
+_FONT_CANDIDATES = [
+    (Path(r"C:\Windows\Fonts\arial.ttf"), Path(r"C:\Windows\Fonts\arialbd.ttf")),
+    (Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"), Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")),
+]
+FONT_REG, FONT_BOLD = next(((regular,bold) for regular,bold in _FONT_CANDIDATES if regular.exists() and bold.exists()), _FONT_CANDIDATES[-1])
+
+
+def font(size: int, bold: bool = False):
+    return ImageFont.truetype(str(FONT_BOLD if bold else FONT_REG), size * SCALE)
+
+
+def text(draw, xy, value, size=30, bold=False, fill=BLACK, anchor=None):
+    draw.text((xy[0] * SCALE, xy[1] * SCALE), str(value), font=font(size, bold), fill=fill, anchor=anchor)
+
+
+def rule(draw, xy, fill=BLACK, width=2):
+    draw.line(tuple(int(v * SCALE) for v in xy), fill=fill, width=width * SCALE)
+
+
+def bar(draw, x, y, w, h, pct):
+    pct = max(0, min(100, int(pct)))
+    draw.rectangle((x*SCALE, y*SCALE, (x+w)*SCALE, (y+h)*SCALE), fill=PALE)
+    fill_w = max(0, min(w, round(w * pct / 100)))
+    if fill_w:
+        draw.rectangle((x*SCALE, y*SCALE, (x+fill_w)*SCALE, (y+h)*SCALE), fill=BLACK)
+
+
+def text_fit(draw, value, max_width, size, bold=False):
+    value = str(value)
+    f = font(size, bold)
+    if draw.textlength(value, font=f) <= max_width * SCALE:
+        return value
+    while value and draw.textlength(value + "…", font=f) > max_width * SCALE:
+        value = value[:-1]
+    return value.rstrip() + "…"
+
+
+def _parse_time(value):
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        return None
+
+
+def _window(codex, names):
+    for window in codex.get("windows", []):
+        if str(window.get("name", "")).lower() in names:
+            return window
+    return {}
+
+
+def normalize_usage(data):
+    usage = data.get("usage", {})
+    if "weekly_percent" in usage:
+        return usage
+    codex = data.get("codex") or data.get("codex_usage") or data.get("codexUsage") or {}
+    if not isinstance(codex, dict):
+        return {}
+    five = _window(codex, {"5h", "five_hour"})
+    seven = _window(codex, {"7d", "seven_day"})
+    weekly_pct = float(seven.get("pct", seven.get("percent", 0)) or 0)
+    five_pct = float(five.get("pct", five.get("percent", 0)) or 0)
+    tz = ZoneInfo("Asia/Ho_Chi_Minh")
+    now = datetime.now(tz)
+
+    def formatted_reset(window):
+        reset = _parse_time(window.get("resets_at"))
+        return reset.astimezone(tz).strftime("%d/%m · %H:%M") if reset else "—"
+
+    weekly_reset = _parse_time(seven.get("resets_at"))
+    if weekly_reset:
+        elapsed = 100 * (1 - (weekly_reset.astimezone(tz) - now).total_seconds() / timedelta(days=7).total_seconds())
+        elapsed = max(0, min(100, round(elapsed)))
+    else:
+        elapsed = 0
+    return {
+        "weekly_percent": round(weekly_pct),
+        "weekly_time_elapsed_percent": elapsed,
+        "weekly_reset": formatted_reset(seven),
+        "session_5h_percent": round(five_pct),
+        "session_5h_reset": formatted_reset(five),
+        "seven_day_percent": round(weekly_pct),
+        "seven_day_reset": formatted_reset(seven),
+    }
+
+
+def render(data, output):
+    image = Image.new("L", (WIDTH*SCALE, HEIGHT*SCALE), WHITE)
+    d = ImageDraw.Draw(image)
+    usage = normalize_usage(data)
+    calendar = data.get("calendar", {})
+    today = calendar.get("today", [])
+    tomorrow = calendar.get("tomorrow", [])
+    tasks = [task for task in data.get("tasks", []) if not task.get("completed", False)]
+    today_label = data.get("today_label", "Thứ Bảy · 28/11/2026")
+    calendar_today_label = data.get("calendar_today_label", "Thứ Bảy 28/11")
+    tomorrow_label = data.get("tomorrow_label", "Thứ Sáu")
+    weekly = max(0, min(100, int(usage.get("weekly_percent", 0))))
+    elapsed = max(0, min(100, int(usage.get("weekly_time_elapsed_percent", 0))))
+
+    # Weekly summary: headline, date, quota, thick usage bar, elapsed-time marker.
+    text(d, (96, 76), "TUẦN NÀY", 38, True)
+    weekday, _, date = today_label.partition(" · ")
+    text(d, (WIDTH//2, 80), weekday, 22, False, DARK, anchor="ma")
+    text(d, (WIDTH//2, 111), date or weekday, 21, False, DARK, anchor="ma")
+    text(d, (96, 118), f"{weekly}%", 118, True)
+    text(d, (WIDTH-470, 82), "HẠN MỨC ĐÃ DÙNG", 27, True)
+    text(d, (WIDTH-470, 132), f"Còn {100-weekly}%", 38, True)
+    text(d, (WIDTH-470, 178), f"Đặt lại {usage.get('weekly_reset', '—')}", 23, False, DARK)
+    bar(d, 96, 242, WIDTH-192, 38, weekly)
+    text(d, (96, 300), "ĐÃ TRÔI THỜI GIAN TRONG TUẦN", 21, True, DARK)
+    d.rectangle((96*SCALE, 336*SCALE, (WIDTH-96)*SCALE, 350*SCALE), fill=PALE)
+    elapsed_x = 96 + round((WIDTH-192) * elapsed / 100)
+    d.rectangle((96*SCALE, 336*SCALE, elapsed_x*SCALE, 350*SCALE), fill=MID)
+    d.polygon([(elapsed_x*SCALE, 353*SCALE), ((elapsed_x-9)*SCALE, 368*SCALE), ((elapsed_x+9)*SCALE, 368*SCALE)], fill=BLACK)
+    text(d, (96, 378), "0%", 18, False, DARK)
+    text(d, (WIDTH-96, 378), f"{elapsed}% thời gian đã trôi", 21, True, BLACK, anchor="ra")
+    rule(d, (60, 465, WIDTH-60, 465), LIGHT, 1)
+
+    # Two compact quota cards.
+    gap = 24
+    card_w = (WIDTH-120-gap)//2
+    y1, y2 = 490, 690
+    cards = [
+        (60, "PHIÊN 5 GIỜ", usage.get("session_5h_percent", 0), usage.get("session_5h_reset", "—")),
+        (60+card_w+gap, "TUẦN 7 NGÀY", usage.get("seven_day_percent", 0), usage.get("seven_day_reset", "—")),
+    ]
+    for x, title, raw_pct, reset in cards:
+        pct = max(0, min(100, int(raw_pct)))
+        text(d, (x+24, y1+22), title, 29, True)
+        text(d, (x+card_w-24, y1+22), f"{pct}%", 31, True, BLACK, anchor="ra")
+        bar(d, x+24, y1+75, card_w-48, 22, pct)
+        text(d, (x+24, y1+124), f"Đặt lại: {reset}", 21, False, DARK)
+
+    # Task panel shows the two overdue items first; the heading retains total open count.
+    tasks_top, tasks_bottom = 718, 962
+    overdue = sum(1 for task in tasks if task.get("overdue"))
+    text(d, (92, tasks_top+23), "VIỆC CẦN LÀM", 31, True)
+    count_label = f"{len(tasks)} việc" + (f" · {overdue} quá hạn" if overdue else "")
+    text(d, (WIDTH-92, tasks_top+28), count_label, 21, False, DARK, anchor="ra")
+    rule(d, (92, tasks_top+63, WIDTH-92, tasks_top+63), BLACK, 2)
+    task_y = tasks_top + 73
+    for task in tasks[:2]:
+        box = (96, task_y+12, 120, task_y+36)
+        d.rectangle(tuple(v*SCALE for v in box), outline=BLACK, width=2*SCALE,
+                    fill=BLACK if task.get("completed") else WHITE)
+        task_title = text_fit(d, task.get("title", ""), WIDTH-365 if task.get("overdue") else WIDTH-250, 22)
+        text(d, (142, task_y+7), task_title, 22)
+        if task.get("overdue"):
+            tag_x = WIDTH-245
+            text(d, (WIDTH-170, task_y+8), "QUÁ HẠN", 16, True, BLACK, anchor="ma")
+        rule(d, (92, task_y+51, WIDTH-92, task_y+51), LIGHT, 1)
+        task_y += 63
+    rule(d, (60, tasks_bottom, WIDTH-60, tasks_bottom), LIGHT, 1)
+
+    # Calendar below tasks; tomorrow is a quiet secondary strip at the bottom.
+    text(d, (78, 1002), "LỊCH HÔM NAY", 30, True)
+    text(d, (WIDTH-78, 1008), calendar_today_label, 21, True, DARK, anchor="ra")
+    rule(d, (78, 1045, WIDTH-78, 1045), BLACK, 2)
+    if today:
+        row_y = 1070
+        for event in today[:3]:
+            text(d, (82, row_y), event.get("time", ""), 25, True)
+            text(d, (200, row_y), text_fit(d, event.get("title", ""), WIDTH-330, 25), 25)
+            rule(d, (78, row_y+43, WIDTH-78, row_y+43), LIGHT, 1)
+            row_y += 61
+    else:
+        text(d, (82, 1072), "Không có sự kiện nào.", 24, False, MID)
+
+    text(d, (78, 1280), f"NGÀY MAI · {tomorrow_label.upper()}", 25, True, MID)
+    rule(d, (78, 1322, WIDTH-78, 1322), MID, 2)
+    if tomorrow:
+        row_y = 1340
+        for event in tomorrow[:2]:
+            text(d, (82, row_y), event.get("time", ""), 23, True, MID)
+            text(d, (200, row_y), text_fit(d, event.get("title", ""), WIDTH-330, 23), 23, False, MID)
+            row_y += 50
+    else:
+        text(d, (82, 1340), "Chưa có lịch.", 24, False, MID)
+
+    text(d, (WIDTH-66, HEIGHT-40), "CODEX KINGCARAUTO · DEMO · 1236 × 1648", 18, False, MID, anchor="ra")
+    image.resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS).save(output, format="PNG", optimize=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("input", nargs="?", help="JSON input file; defaults to sample-data.json")
+    parser.add_argument("output_pos", nargs="?", help="output PNG when using positional sample mode")
+    parser.add_argument("--url", default=os.environ.get("GAS_WEBAPP_URL"), help="Apps Script Web App URL")
+    parser.add_argument("--token", default=os.environ.get("GAS_READ_TOKEN"), help="Apps Script read token")
+    parser.add_argument("--output", help="output PNG path")
+    args = parser.parse_args()
+    if args.url:
+        if not args.token:
+            parser.error("--token is required with --url")
+        url = args.url + "?" + urllib.parse.urlencode({"token":args.token})
+        with urllib.request.urlopen(url, timeout=30) as response:
+            data = json.loads(response.read().decode("utf-8"))
+        if not data.get("ok", True):
+            raise RuntimeError("Apps Script returned an error response")
+        secret_path = os.environ.get("PAGES_SECRET_PATH", "")
+        if not secret_path or "/" in secret_path or "\\" in secret_path or secret_path in {".", ".."}:
+            raise RuntimeError("PAGES_SECRET_PATH must be one non-empty URL path segment")
+        output_path = Path(args.output or (Path("site") / secret_path / "dash.png"))
+    else:
+        data_path = Path(args.input) if args.input else Path(__file__).with_name("sample-data.json")
+        output_path = Path(args.output or args.output_pos or Path(__file__).with_name("dashboard-demo.png"))
+        data = json.loads(data_path.read_text(encoding="utf-8-sig"))
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    render(data, output_path)
+    print(output_path.resolve())
+
