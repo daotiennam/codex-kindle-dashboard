@@ -197,7 +197,7 @@ def render(data, output):
     else:
         text(d, (82, 1340), "Chưa có lịch.", 24, False, MID)
 
-    text(d, (WIDTH-66, HEIGHT-40), "CODEX KINGCARAUTO · DEMO · 1236 × 1648", 18, False, MID, anchor="ra")
+    text(d, (WIDTH-66, HEIGHT-40), "CODEX KINGCARAUTO · 1236 × 1648", 18, False, MID, anchor="ra")
     image.resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS).save(output, format="PNG", optimize=True)
 
 
