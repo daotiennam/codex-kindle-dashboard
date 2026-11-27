@@ -1,0 +1,29 @@
+{
+  "updated_at": "2026-11-28T10:15:00+07:00",
+  "today_label": "Thứ Bảy · 28/11/2026",
+  "calendar_today_label": "Thứ Bảy 28/11",
+  "tomorrow_label": "Chủ Nhật",
+  "usage": {
+    "weekly_percent": 61,
+    "weekly_time_elapsed_percent": 76,
+    "weekly_reset": "30/11 · 15:40",
+    "session_5h_percent": 42,
+    "session_5h_reset": "28/11 · 14:00",
+    "seven_day_percent": 61,
+    "seven_day_reset": "30/11 · 15:40"
+  },
+  "calendar": {
+    "today": [
+      {"time": "09:00", "title": "Rà soát kế hoạch tuần"},
+      {"time": "15:30", "title": "Kiểm tra tiến độ công việc"}
+    ],
+    "tomorrow": []
+  },
+  "tasks": [
+    {"title": "Hoàn thành kế hoạch tuần", "completed": false, "overdue": true},
+    {"title": "Gửi báo cáo tiến độ", "completed": false, "overdue": true},
+    {"title": "Kiểm tra danh sách công việc", "completed": false, "overdue": false},
+    {"title": "Chuẩn bị nội dung tuần tới", "completed": false, "overdue": false}
+  ]
+}
+
