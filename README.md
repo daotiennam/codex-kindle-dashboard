@@ -14,9 +14,9 @@ The Apps Script runs as its owner and requires `?token=` for every read. `doPost
 
 ## Windows collector
 
-The Task Scheduler task **Codex Kindle Usage Bridge** posts Codex telemetry every 10 minutes. It reads only the `codex` entry from the existing local usage service at `http://127.0.0.1:8787/api/usage`. It does not send Claude usage. The ingest token is stored in a Windows DPAPI-protected credential file under `%LOCALAPPDATA%\CodexKindle`, outside this repository.
+The Task Scheduler task **Codex Kindle Usage Bridge** posts Codex telemetry every 10 minutes. The collector reads only `token_count` rate-limit events from `~/.codex/sessions` and `~/.codex/archived_sessions`; it does not use the Kindle Dashboard app, read Codex login credentials, or send conversation text. The Apps Script ingest token is stored in a Windows DPAPI-protected file under `%LOCALAPPDATA%\CodexKindle`, outside this repository.
 
-This source is locally reported Codex usage, so it can remain unchanged until Codex reports a new usage record. The Windows machine and its local usage service need to remain on.
+Codex writes fresh rate-limit data when it emits a `token_count` event. Until then, the dashboard retains the last snapshot. Keep the Windows machine on so the scheduled collector can post new events.
 
 ## Dashboard renderer and GitHub Pages
 
