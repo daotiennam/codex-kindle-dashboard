@@ -1,45 +1,44 @@
 # Codex KingCarAuto — Kindle Dashboard
 
-Pipeline: Windows Codex usage collector → Google Apps Script → GitHub Actions → GitHub Pages → Kindle Paperwhite 11 (1236 × 1648).
+Automatic flow: Windows Codex usage collector → Google Apps Script → GitHub Actions → GitHub Pages → Kindle.
 
-## Deployment already configured
+## Deployed services
 
 - Public repository: https://github.com/daotiennam/codex-kindle-dashboard
-- Apps Script project: Codex KingCarAuto - Kindle Bridge
-- The Web App runs as its owner. Anonymous access is enabled because the app checks a required read token; POST ingestion uses a different token.
-- GitHub Actions secrets are configured for the Web App URL, read token, and private Pages path. Secret values are intentionally not stored in this repository.
-- GitHub Pages is set to deploy through the repository workflow.
+- Google Apps Script project: **Codex KingCarAuto - Kindle Bridge**
+- Apps Script Web App URL: `https://script.google.com/macros/s/AKfycbwJkP0qOVfJC-77t3CQT0dMA5t6OuoK-gjpiLU7ssTfj4_ZL_Irlmnx7V-bXK6b866R/exec`
+- GitHub Actions secrets are configured for the Apps Script URL, read token, and secret Pages path. Values are not committed.
+- Pages is built by [.github/workflows/dashboard.yml](.github/workflows/dashboard.yml).
 
-## Apps Script bridge
+The Apps Script runs as its owner and requires `?token=` for every read. `doPost` saves both the raw Codex usage body and the parsed data. `doGet` returns Calendar events today and tomorrow, unfinished Google Tasks, and Codex usage.
 
-Source: [apps-script/Code.gs](apps-script/Code.gs), manifest: [apps-script/appsscript.json](apps-script/appsscript.json).
+## Windows collector
 
-The bridge stores the original Codex usage request and parsed usage in Script Properties. GET requests return today's and tomorrow's default-calendar events, unfinished tasks from Google Tasks, and Codex usage. Every GET requires `?token=...`.
+The Task Scheduler task **Codex Kindle Usage Bridge** posts Codex telemetry every 10 minutes. It reads only the `codex` entry from the existing local usage service at `http://127.0.0.1:8787/api/usage`. It does not send Claude usage. The ingest token is stored in a Windows DPAPI-protected credential file under `%LOCALAPPDATA%\CodexKindle`, outside this repository.
 
-To edit the deployed bridge, open the Apps Script project **Codex KingCarAuto - Kindle Bridge**. After changes use **Deploy → Manage deployments → Edit (pencil) → Version: New version → Deploy**. This preserves the existing Web App URL.
+This source is locally reported Codex usage, so it can remain unchanged until Codex reports a new usage record. The Windows machine and its local usage service need to remain on.
 
-## Windows Codex usage collector
+## Dashboard renderer and GitHub Pages
 
-The existing Windows installation exposes usage at `http://127.0.0.1:8787/api/usage`. The collector selects only the `tools[]` entry named `codex`; Claude usage is not forwarded. A Task Scheduler task named `Codex Kindle Usage Bridge` posts every 10 minutes. It reuses a DPAPI-protected credential file under `%LOCALAPPDATA%\CodexKindle`.
+[render.py](render.py) fetches the private Apps Script JSON, renders a grayscale dashboard, and writes `dash.png`. The actual connected Kindle reports a 1072 × 1448 framebuffer, so that is the published image size.
 
-The collector reads locally reported usage. It does not extract or refresh Codex authentication tokens, and the usage may be stale when Codex has not reported new telemetry.
-
-## GitHub Actions and Pages
-
-Workflow: [.github/workflows/dashboard.yml](.github/workflows/dashboard.yml). Renderer: [render.py](render.py).
-
-Required repository secrets are already configured:
+Repository secrets already configured:
 
 - `GAS_WEBAPP_URL`
 - `GAS_READ_TOKEN`
 - `PAGES_SECRET_PATH`
 
-Do not place any secret values in code or commit history. To publish manually, choose **Actions → Render Kindle dashboard → Run workflow**. The resulting image is published at the Pages domain under the secret path, as `dash.png`. Anyone who learns that path can view the image, so it is an unlisted URL rather than access control.
+Do not add secret values to code or commits. The Pages image URL includes an unlisted path; anyone who learns it can open the dashboard image. The image contains calendar and task details, so keep the path private.
 
-The cron schedule uses UTC: `*/15 1-16 * * *` runs 08:00–23:45 Vietnam time every 15 minutes; `0 17,21 * * *` runs at 00:00 and 04:00 Vietnam time. GitHub may delay scheduled jobs and may disable schedules for inactive public repositories.
+The workflow runs in UTC. `*/15 1-16 * * *` is 08:00–23:45 Vietnam time every 15 minutes; `0 17,21 * * *` is 00:00 and 04:00 Vietnam time. GitHub may delay scheduled runs or pause them for an inactive public repository.
 
 ## Kindle
 
-The Kindle is already jailbroken and has an existing dashboard installation. SSH port 22 refused connections during setup, so the device has not yet been updated to the Pages image URL. The previously existing local dashboard endpoint remains available. Update the Kindle's current configuration/refresh flow when the device connection is available; do not repeat the jailbreak.
+The connected device is jailbroken, on firmware 5.18.1.1.1, and reports a Paperwhite 4 framebuffer at 1072 × 1448. Its existing Upstart autostart is configured under `/mnt/us`. [kindle/dash-loop.sh](kindle/dash-loop.sh) is the standalone loop: Wi-Fi on, download the Pages PNG, display with FBInk (or eips fallback), Wi-Fi off, then RTC suspend. It aligns updates to 00:00/04:00 and every 15 minutes from 08:00 to 24:00 Vietnam time. The secret Pages URL is stored only in the device's private `/mnt/us/dash-autostart.env`, not in this repository.
 
-The user requested the Google Tasks REST reference: https://developers.google.com/workspace/tasks/reference/rest?hl=vi
+The loop leaves the stock screen-saver/power behavior enabled and logs low battery warnings. `rtcwake -m mem` and the device battery property are available on this Kindle. Pressing the power button uses the Kindle's stock sleep/wake behavior.
+
+To update Apps Script without changing its URL: **Deploy → Manage deployments → Edit → Version: New version → Deploy**.
+
+Google Tasks REST reference: https://developers.google.com/workspace/tasks/reference/rest?hl=vi
+
