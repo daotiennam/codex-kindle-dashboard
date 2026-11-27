@@ -11,7 +11,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 from PIL import Image, ImageDraw, ImageFont
 
-WIDTH, HEIGHT = 1236, 1648
+WIDTH, HEIGHT = 1072, 1448
 SCALE = 2
 BLACK, DARK, MID, LIGHT, PALE, WHITE = 12, 48, 110, 190, 232, 255
 _FONT_CANDIDATES = [
@@ -197,7 +197,7 @@ def render(data, output):
     else:
         text(d, (82, 1340), "Chưa có lịch.", 24, False, MID)
 
-    text(d, (WIDTH-66, HEIGHT-40), "CODEX KINGCARAUTO · 1236 × 1648", 18, False, MID, anchor="ra")
+    text(d, (WIDTH-66, HEIGHT-40), "CODEX KINGCARAUTO · {WIDTH} × {HEIGHT}", 18, False, MID, anchor="ra")
     image.resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS).save(output, format="PNG", optimize=True)
 
 
