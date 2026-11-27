@@ -1,55 +1,45 @@
-# Codex Kindle Dashboard pipeline
+# Codex KingCarAuto — Kindle Dashboard
 
-Local Codex usage collector → Google Apps Script → GitHub Actions → GitHub Pages → Kindle Paperwhite 11 (1236 × 1648).
+Pipeline: Windows Codex usage collector → Google Apps Script → GitHub Actions → GitHub Pages → Kindle Paperwhite 11 (1236 × 1648).
 
-## 1. Google Apps Script bridge
+## Deployment already configured
 
-The Web App is deployed as version 1 at:
+- Public repository: https://github.com/daotiennam/codex-kindle-dashboard
+- Apps Script project: Codex KingCarAuto - Kindle Bridge
+- The Web App runs as its owner. Anonymous access is enabled because the app checks a required read token; POST ingestion uses a different token.
+- GitHub Actions secrets are configured for the Web App URL, read token, and private Pages path. Secret values are intentionally not stored in this repository.
+- GitHub Pages is set to deploy through the repository workflow.
 
-`https://script.google.com/macros/s/AKfycbwJkP0qOVfJC-77t3CQT0dMA5t6OuoK-gjpiLU7ssTfj4_ZL_Irlmnx7V-bXK6b866R/exec`
+## Apps Script bridge
 
-Apps Script project ID: `19PMwcAMflUWNXS_mrwndsnuU1cqRrsLxf-yEVHMcbsBwdOHx5OXRzewX`.
-The deployment executes as the Google account owner, allows anonymous web requests, and requires `READ_TOKEN` on every data read. The independent `INGEST_TOKEN` authorizes the Windows collector.
+Source: [apps-script/Code.gs](apps-script/Code.gs), manifest: [apps-script/appsscript.json](apps-script/appsscript.json).
 
-1. Create a new Apps Script project and paste `apps-script/Code.gs` into `Code.gs`. In Project Settings enable “Show `appsscript.json` manifest file” and replace it with the included manifest.
-2. In **Services (+)** add **Tasks API**. In the linked Google Cloud project, enable **Google Tasks API** too. The API integration uses the documented Tasklists list and Tasks list methods; Calendar is read using the Apps Script Calendar service.
-3. Set the project time zone to `Asia/Ho_Chi_Minh`. Under **Project Settings → Script properties**, create two different random values: `INGEST_TOKEN` and `READ_TOKEN`. Never put these values into repository files.
-4. Run a harmless function once (or deploy) and approve Calendar read and Tasks read scopes.
-5. **Deploy → New deployment → Web app**. Execute as **Me**; access can be **Anyone** because the script checks its secret token. Copy the `/exec` URL.
-6. After editing code, use **Deploy → Manage deployments → Edit (pencil) → Version: New version → Deploy** to keep the same Web App URL.
+The bridge stores the original Codex usage request and parsed usage in Script Properties. GET requests return today's and tomorrow's default-calendar events, unfinished tasks from Google Tasks, and Codex usage. Every GET requires `?token=...`.
 
-`doPost` accepts JSON and saves both the original request body (`CODEX_RAW`) and parsed Codex object in Script Properties. `doGet?token=...` returns today's and tomorrow's default-calendar events, unfinished tasks from every task list, Codex usage, and the original latest usage JSON. If the Apps Script is bound to a non-default calendar, change `CalendarApp.getDefaultCalendar()` accordingly.
+To edit the deployed bridge, open the Apps Script project **Codex KingCarAuto - Kindle Bridge**. After changes use **Deploy → Manage deployments → Edit (pencil) → Version: New version → Deploy**. This preserves the existing Web App URL.
 
-## 2. Local Windows collector (every 10 minutes)
+## Windows Codex usage collector
 
-This reuses the already installed Kindle Dashboard service at `http://127.0.0.1:8787/api/usage`; it selects only the `tools[]` entry whose `tool` is `codex` and never forwards Claude data. It does not read or refresh Codex login credentials. The current installation reports Codex telemetry from local session data, so the number can be stale until Codex emits another usage record. The Windows Task Scheduler job `Codex Kindle Usage Bridge` is installed to post every 10 minutes. Its token is held in a Windows DPAPI-protected credential file, not in this repository.
+The existing Windows installation exposes usage at `http://127.0.0.1:8787/api/usage`. The collector selects only the `tools[]` entry named `codex`; Claude usage is not forwarded. A Task Scheduler task named `Codex Kindle Usage Bridge` posts every 10 minutes. It reuses a DPAPI-protected credential file under `%LOCALAPPDATA%\CodexKindle`.
 
-Open PowerShell as the Windows account that runs the dashboard and run:
+The collector reads locally reported usage. It does not extract or refresh Codex authentication tokens, and the usage may be stale when Codex has not reported new telemetry.
 
-```powershell
-Set-ExecutionPolicy -Scope Process Bypass
-cd .\collector
-.\setup-task.ps1 -AppsScriptUrl 'YOUR_APPS_SCRIPT_EXEC_URL' -PythonExe 'C:\Path\To\python.exe'
-```
+## GitHub Actions and Pages
 
-The setup prompts for `INGEST_TOKEN` securely, stores it with Windows DPAPI via `Export-Clixml` under `%LOCALAPPDATA%\CodexKindle`, and creates the scheduled task. The secret is decrypted only in memory when the task runs. Run `run-collector.ps1` once manually to check the connection. The workstation must stay on and the existing local dashboard service must be running.
+Workflow: [.github/workflows/dashboard.yml](.github/workflows/dashboard.yml). Renderer: [render.py](render.py).
 
-## 3. GitHub Actions and Pages
+Required repository secrets are already configured:
 
-Copy `.github/workflows/dashboard.yml` and `render.py` into the repository root. In **Settings → Secrets and variables → Actions**, add:
+- `GAS_WEBAPP_URL`
+- `GAS_READ_TOKEN`
+- `PAGES_SECRET_PATH`
 
-- `GAS_WEBAPP_URL`: Apps Script `/exec` URL.
-- `GAS_READ_TOKEN`: the Apps Script `READ_TOKEN`.
-- `PAGES_SECRET_PATH`: a long random URL-safe path segment, without leading/trailing `/`.
+Do not place any secret values in code or commit history. To publish manually, choose **Actions → Render Kindle dashboard → Run workflow**. The resulting image is published at the Pages domain under the secret path, as `dash.png`. Anyone who learns that path can view the image, so it is an unlisted URL rather than access control.
 
-Do not put these in code, workflow literals, or commit history. In **Settings → Pages**, select **GitHub Actions** as the build/deploy source. Run the workflow once with **Actions → Render Kindle dashboard → Run workflow**. Result URL format: `https://OWNER.github.io/REPO/<PAGES_SECRET_PATH>/dash.png` (or `https://OWNER.github.io/<PAGES_SECRET_PATH>/dash.png` for a user site).
+The cron schedule uses UTC: `*/15 1-16 * * *` runs 08:00–23:45 Vietnam time every 15 minutes; `0 17,21 * * *` runs at 00:00 and 04:00 Vietnam time. GitHub may delay scheduled jobs and may disable schedules for inactive public repositories.
 
-Vietnam local clock is UTC+7. The scheduled workflow runs at 08:00–23:45 every 15 minutes, then at 00:00 and 04:00 local time. GitHub cron is UTC and scheduled runs can be delayed; GitHub can disable scheduled workflows in inactive public repositories, so keep repository activity in mind. Anyone who discovers the Pages path can view the image; the secret path is an unlisted URL, not access control. The image must not include sensitive details you would not publish.
+## Kindle
 
-## 4. Kindle
+The Kindle is already jailbroken and has an existing dashboard installation. SSH port 22 refused connections during setup, so the device has not yet been updated to the Pages image URL. The previously existing local dashboard endpoint remains available. Update the Kindle's current configuration/refresh flow when the device connection is available; do not repeat the jailbreak.
 
-The user already confirmed the Kindle is jailbroken and has an existing dashboard configuration. Do not repeat a jailbreak. The Kindle Dashboard installation already has a local dashboard loop. Once Pages is live, update its image URL to the secret Pages URL and use the existing refresh/setup flow. The Kindle was reachable by ping but its SSH port 22 refused connections during the earlier check, so automatic on-device changes have not been made. Confirm model/firmware-specific support before changing power-button behavior or deep-sleep/RTC hooks.
-
-The user-provided Google Tasks REST reference is the source for task-list/task enumeration: https://developers.google.com/workspace/tasks/reference/rest?hl=vi
-
-
+The user requested the Google Tasks REST reference: https://developers.google.com/workspace/tasks/reference/rest?hl=vi
