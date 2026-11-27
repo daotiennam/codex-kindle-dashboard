@@ -1,7 +1,6 @@
 param(
   [Parameter(Mandatory=$true)][string]$AppsScriptUrl,
-  [Parameter(Mandatory=$true)][string]$PythonExe,
-  [string]$UsageUrl = 'http://127.0.0.1:8787/api/usage'
+  [Parameter(Mandatory=$true)][string]$PythonExe
 )
 $ErrorActionPreference = 'Stop'
 $script = Join-Path $PSScriptRoot 'post_codex.py'
@@ -16,7 +15,6 @@ $runnerText = @"
 `$credential = Import-Clixml -LiteralPath '$credPath'
 `$env:GAS_WEBAPP_URL = `$credential.UserName
 `$env:GAS_INGEST_TOKEN = [Net.NetworkCredential]::new('', `$credential.Password).Password
-`$env:CODEX_USAGE_URL = '$UsageUrl'
 & '$PythonExe' '$script'
 if (`$LASTEXITCODE -ne 0) { throw "Codex collector exited with `$LASTEXITCODE" }
 "@
