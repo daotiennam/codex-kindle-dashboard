@@ -20,10 +20,20 @@ _FONT_CANDIDATES = [
     (Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"), Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")),
 ]
 FONT_REG, FONT_BOLD = next(((regular,bold) for regular,bold in _FONT_CANDIDATES if regular.exists() and bold.exists()), _FONT_CANDIDATES[-1])
+_FONT_ITALIC_CANDIDATES = [
+    Path(r"C:\Windows\Fonts\arialbi.ttf"),
+    Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-BoldOblique.ttf"),
+]
+FONT_BOLD_ITALIC = next((candidate for candidate in _FONT_ITALIC_CANDIDATES if candidate.exists()), FONT_BOLD)
+ACCENT = 82  # muted red in RGB maps to a dark, readable gray on the Kindle
 
 
 def font(size: int, bold: bool = False):
     return ImageFont.truetype(str(FONT_BOLD if bold else FONT_REG), size * SCALE)
+
+
+def italic_font(size: int):
+    return ImageFont.truetype(str(FONT_BOLD_ITALIC), size * SCALE)
 
 
 def text(draw, xy, value, size=30, bold=False, fill=BLACK, anchor=None):
@@ -50,6 +60,16 @@ def text_fit(draw, value, max_width, size, bold=False):
     while value and draw.textlength(value + "…", font=f) > max_width * SCALE:
         value = value[:-1]
     return value.rstrip() + "…"
+
+
+def brand_logo(draw, x, y):
+    """Draw the horizontal KingCarAuto Global 2027 wordmark in monochrome."""
+    f = italic_font(53)
+    cursor = x * SCALE
+    baseline = y * SCALE
+    for label, color in (("KingCar", BLACK), ("Auto", ACCENT), (" GLOBAL ", BLACK), ("2027", ACCENT)):
+        draw.text((cursor, baseline), label, font=f, fill=color, anchor="ls")
+        cursor += draw.textlength(label, font=f)
 
 
 def _parse_time(value):
@@ -133,36 +153,23 @@ def render(data, output):
     calendar_today_label = data.get("calendar_today_label", "Thứ Bảy 28/11")
     tomorrow_label = data.get("tomorrow_label", "Thứ Sáu")
     weekly = max(0, min(100, int(usage.get("weekly_percent", 0))))
-    elapsed = max(0, min(100, int(usage.get("weekly_time_elapsed_percent", 0))))
+    weekly_remaining = 100 - weekly
 
-    # Weekly summary: headline, date, quota, thick usage bar, elapsed-time marker.
-    text(d, (MARGIN, 76), "TUẦN NÀY", 38, True)
-    text(d, (MARGIN, 118), f"{weekly}%", 118, True)
-    quota_x = WIDTH - 644
-    text(d, (quota_x, 82), "HẠN MỨC ĐÃ DÙNG", 27, True)
-    text(d, (quota_x, 132), f"Còn {100-weekly}%", 38, True)
-    text(d, (quota_x, 178), f"Đặt lại {usage.get('weekly_reset', '—')}", 23, False, DARK)
+    # Brand and remaining-balance header, following the supplied reference.
+    brand_logo(d, MARGIN, 70)
+    text(d, (WIDTH-MARGIN, 12), f"{weekly_remaining}%", 92, True, ACCENT, anchor="ra")
     credit_balance = usage.get("credit_balance")
     if credit_balance is not None:
-        credit_width = 240
-        credit_x = WIDTH - MARGIN - credit_width
-        d.rectangle((credit_x*SCALE, 66*SCALE, (WIDTH-MARGIN)*SCALE, 136*SCALE), fill=250)
-        text(d, (credit_x+12, 77), f"Còn {credit_balance} credit", 23, True)
-        text(d, (credit_x+12, 111), "Số dư hiện tại", 18, False, DARK)
-    bar(d, MARGIN, 242, WIDTH-2*MARGIN, 38, weekly)
-    text(d, (MARGIN, 300), "ĐÃ TRÔI THỜI GIAN TRONG TUẦN", 21, True, DARK)
-    d.rectangle((MARGIN*SCALE, 336*SCALE, (WIDTH-MARGIN)*SCALE, 350*SCALE), fill=PALE)
-    elapsed_x = MARGIN + round((WIDTH-2*MARGIN) * elapsed / 100)
-    d.rectangle((MARGIN*SCALE, 336*SCALE, elapsed_x*SCALE, 350*SCALE), fill=MID)
-    d.polygon([(elapsed_x*SCALE, 353*SCALE), ((elapsed_x-9)*SCALE, 368*SCALE), ((elapsed_x+9)*SCALE, 368*SCALE)], fill=BLACK)
-    text(d, (MARGIN, 378), "0%", 18, False, DARK)
-    text(d, (WIDTH-MARGIN, 378), f"{elapsed}% thời gian đã trôi", 21, True, BLACK, anchor="ra")
-    rule(d, (MARGIN, 465, WIDTH-MARGIN, 465), LIGHT, 1)
+        text(d, (MARGIN, 112), f"TK Credit: {credit_balance}", 29, True, ACCENT)
+    text(d, (WIDTH-570, 111), "TUẦN NÀY CÒN", 22, True, ACCENT)
+    text(d, (WIDTH-355, 111), f"Đặt lại {usage.get('weekly_reset', '—')}", 20, False, DARK)
+    bar(d, MARGIN, 142, WIDTH-2*MARGIN, 42, weekly)
+    rule(d, (MARGIN, 214, WIDTH-MARGIN, 214), LIGHT, 1)
 
     # Two compact quota cards.
     gap = 24
     card_w = (WIDTH-2*MARGIN-gap)//2
-    y1, y2 = 490, 690
+    y1 = 239
     cards = [
         (MARGIN, "PHIÊN 5 GIỜ", usage.get("session_5h_percent", 0), usage.get("session_5h_reset", "—")),
         (MARGIN+card_w+gap, "TUẦN 7 NGÀY", usage.get("seven_day_percent", 0), usage.get("seven_day_reset", "—")),
@@ -170,12 +177,13 @@ def render(data, output):
     for x, title, raw_pct, reset in cards:
         pct = max(0, min(100, int(raw_pct)))
         text(d, (x+24, y1+22), title, 29, True)
-        text(d, (x+card_w-24, y1+22), f"{pct}%", 31, True, BLACK, anchor="ra")
+        text(d, (x+card_w-24, y1+22), f"CÒN {100-pct}%", 27, True, ACCENT, anchor="ra")
         bar(d, x+24, y1+75, card_w-48, 22, pct)
         text(d, (x+24, y1+124), f"Đặt lại: {reset}", 21, False, DARK)
+    rule(d, (MARGIN, 425, WIDTH-MARGIN, 425), LIGHT, 1)
 
     # Task panel shows the two overdue items first; the heading retains total open count.
-    tasks_top, tasks_bottom = 718, 962
+    tasks_top, tasks_bottom = 454, 683
     overdue = sum(1 for task in tasks if task.get("overdue"))
     text(d, (MARGIN+12, tasks_top+23), "VIỆC CẦN LÀM", 31, True)
     count_label = f"{len(tasks)} việc" + (f" · {overdue} quá hạn" if overdue else "")
@@ -195,18 +203,18 @@ def render(data, output):
     rule(d, (MARGIN, tasks_bottom, WIDTH-MARGIN, tasks_bottom), LIGHT, 1)
 
     # Calendar below tasks; tomorrow is a quiet secondary strip at the bottom.
-    text(d, (MARGIN+12, 1002), "LỊCH HÔM NAY", 30, True)
-    text(d, (WIDTH-MARGIN-12, 1008), calendar_today_label, 21, True, DARK, anchor="ra")
-    rule(d, (MARGIN+12, 1045, WIDTH-MARGIN-12, 1045), BLACK, 2)
+    text(d, (MARGIN+12, 904), "LỊCH HÔM NAY", 30, True)
+    text(d, (WIDTH-MARGIN-12, 910), calendar_today_label, 21, True, DARK, anchor="ra")
+    rule(d, (MARGIN+12, 947, WIDTH-MARGIN-12, 947), BLACK, 2)
     if today:
-        row_y = 1070
+        row_y = 973
         for event in today[:3]:
             text(d, (MARGIN+12, row_y), event.get("time", ""), 25, True)
             text(d, (MARGIN+132, row_y), text_fit(d, event.get("title", ""), WIDTH-220, 25), 25)
             rule(d, (MARGIN+12, row_y+43, WIDTH-MARGIN-12, row_y+43), LIGHT, 1)
             row_y += 61
     else:
-        text(d, (MARGIN+12, 1072), "Không có sự kiện nào.", 24, False, MID)
+        text(d, (MARGIN+12, 975), "Không có sự kiện nào.", 24, False, MID)
 
     text(d, (MARGIN+12, 1280), f"NGÀY MAI · {tomorrow_label.upper()}", 25, True, MID)
     rule(d, (MARGIN+12, 1322, WIDTH-MARGIN-12, 1322), MID, 2)
