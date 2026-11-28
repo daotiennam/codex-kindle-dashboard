@@ -134,13 +134,8 @@ def render(data, output):
     today_label = data.get("today_label", "Thứ Bảy · 28/11/2026")
     calendar_today_label = data.get("calendar_today_label", "Thứ Bảy 28/11")
     tomorrow_label = data.get("tomorrow_label", "Thứ Sáu")
-    # Header follows the supplied reference: wordmark with live device battery
-    # at the upper right. The app's system bar stays hidden to keep it clean.
+    # The Kindle draws its own native status bar and battery over the image.
     brand_logo(d, MARGIN, 115, WIDTH - 2*MARGIN - 62)
-    device = data.get("device") or {}
-    battery = device.get("battery_percent") if isinstance(device, dict) else None
-    if battery is not None:
-        text(d, (WIDTH-MARGIN, 12), f"{int(battery)}%", 20, True, BLACK, anchor="ra")
     rule(d, (MARGIN, 188, WIDTH-MARGIN, 188), LIGHT, 1)
 
     # Two compact quota cards.
