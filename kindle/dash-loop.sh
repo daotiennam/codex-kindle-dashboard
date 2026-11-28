@@ -11,6 +11,7 @@ STOP=/mnt/us/dash-loop.stop
 PIDFILE=/mnt/us/dash-loop.pid
 FBINK=/usr/bin/fbink
 EIPS=/usr/sbin/eips
+BATTERY_FONT=/usr/java/lib/fonts/Caecilia_LT_65_Medium.ttf
 LOW_BATTERY=15
 CRITICAL_BATTERY=5
 
@@ -37,6 +38,8 @@ wifi_off() {
 cleanup() {
   lipc-set-prop com.lab126.powerd preventScreenSaver 0 >/dev/null 2>&1 || true
   wifi_off
+  lipc-set-prop com.lab126.pillow disableEnablePillow enable >/dev/null 2>&1 || true
+  /sbin/start statusbar >/dev/null 2>&1 || true
   rm -f "$PIDFILE" "$TMP"
 }
 trap cleanup EXIT INT TERM
@@ -70,8 +73,19 @@ show_battery_warning() {
 }
 
 display_image() {
+  # Keep Kindle's clock and Wi-Fi chrome off the dashboard. Draw only the
+  # live battery percentage back into the reserved top-right slot below.
+  lipc-set-prop com.lab126.pillow disableEnablePillow disable >/dev/null 2>&1 || true
   if [ -x "$FBINK" ]; then
-    "$FBINK" -g "file=$IMG" -W GC16 >/dev/null 2>&1
+    "$FBINK" -g "file=$IMG" -W GC16 >/dev/null 2>&1 || return 1
+    LEVEL=$(battery_level)
+    if [ -f "$BATTERY_FONT" ]; then
+      "$FBINK" -f -t "regular=$BATTERY_FONT,size=18,top=103,left=936,right=40,bottom=1200" "${LEVEL}%" >/dev/null 2>&1 || \
+        "$FBINK" -f -S 1 -x -8 -y 5 "${LEVEL}%" >/dev/null 2>&1
+    else
+      "$FBINK" -f -S 1 -x -8 -y 5 "${LEVEL}%" >/dev/null 2>&1
+    fi
+    return 0
   elif [ -x "$EIPS" ]; then
     "$EIPS" -g "$IMG" >/dev/null 2>&1
   else
