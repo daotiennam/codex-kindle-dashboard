@@ -12,6 +12,9 @@
     "seven_day_percent": 61,
     "seven_day_reset": "30/11 · 15:40"
   },
+  "codex": {
+    "credits": {"balance": 50}
+  },
   "calendar": {
     "today": [
       {"time": "09:00", "title": "Rà soát kế hoạch tuần"},
