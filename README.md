@@ -36,7 +36,7 @@ The workflow runs in UTC. `*/15 1-16 * * *` is 08:00–23:45 Vietnam time every 
 
 The connected device is jailbroken, on firmware 5.18.1.1.1, and reports a Paperwhite 4 framebuffer at 1072 × 1448. Its existing Upstart autostart is configured under `/mnt/us`. [kindle/dash-loop.sh](kindle/dash-loop.sh) is the standalone loop: Wi-Fi on, download the Pages PNG, display with FBInk (or eips fallback), Wi-Fi off, then waits without suspending the Kindle. It keeps the screen awake and checks for an updated image every 15 minutes all day; Wi-Fi turns off between checks. The secret Pages URL is stored only in the device's private `/mnt/us/dash-autostart.env`, not in this repository.
 
-The loop prevents the stock screen saver while active, keeps Wi-Fi off between checks, and logs low battery warnings.
+The loop reasserts the screen-saver veto every 2 seconds while active, keeps Wi-Fi off between checks, and logs low battery warnings. Kindle firmware may treat a single `preventScreenSaver=1` write as a one-shot veto.
 
 To update Apps Script without changing its URL: **Deploy → Manage deployments → Edit → Version: New version → Deploy**.
 
