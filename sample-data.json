@@ -11,9 +11,6 @@
     "seven_day_percent": 73,
     "seven_day_reset": "30/11 · 15:40"
   },
-  "device": {
-    "battery_percent": 66
-  },
   "calendar": {
     "today": [],
     "tomorrow": []
