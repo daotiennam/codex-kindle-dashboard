@@ -64,7 +64,7 @@ def text_fit(draw, value, max_width, size, bold=False):
 
 def brand_logo(draw, x, y):
     """Draw the horizontal KingCarAuto Global 2027 wordmark in monochrome."""
-    f = italic_font(53)
+    f = italic_font(45)
     cursor = x * SCALE
     baseline = y * SCALE
     for label, color in (("KingCar", BLACK), ("Auto", ACCENT), (" GLOBAL ", BLACK), ("2027", ACCENT)):
