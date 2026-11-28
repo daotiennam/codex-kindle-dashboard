@@ -137,13 +137,15 @@ def render(data, output):
     tomorrow_label = data.get("tomorrow_label", "Thứ Sáu")
     # Keep the centered logo below the native Kindle status bar so its Wi-Fi
     # and battery indicators remain unobstructed.
-    brand_logo(d, 145, WIDTH - 2*MARGIN)
-    rule(d, (MARGIN, 188, WIDTH-MARGIN, 188), LIGHT, 1)
+    header_shift = 30
+    brand_logo(d, 145 + header_shift, WIDTH - 2*MARGIN)
+    rule_y = 188 + header_shift
+    rule(d, (MARGIN, rule_y, WIDTH-MARGIN, rule_y), LIGHT, 1)
 
     # Two compact quota cards.
     gap = 24
     card_w = (WIDTH-2*MARGIN-gap)//2
-    y1 = 223
+    y1 = 223 + header_shift
     cards = [
         (MARGIN, "PHIÊN 5 GIỜ", usage.get("session_5h_percent", 0), usage.get("session_5h_reset", "—")),
         (MARGIN+card_w+gap, "TUẦN 7 NGÀY", usage.get("seven_day_percent", 0), usage.get("seven_day_reset", "—")),
@@ -154,10 +156,11 @@ def render(data, output):
         text(d, (x+card_w-24, y1+22), f"CÒN {remaining_pct}%", 27, True, ACCENT, anchor="ra")
         bar(d, x+24, y1+75, card_w-48, 22, remaining_pct)
         text(d, (x+24, y1+132), f"Đặt lại: {reset}", 21, False, DARK)
-    rule(d, (MARGIN, 420, WIDTH-MARGIN, 420), LIGHT, 1)
+    section_rule_y = 420 + header_shift
+    rule(d, (MARGIN, section_rule_y, WIDTH-MARGIN, section_rule_y), LIGHT, 1)
 
     # Task panel shows the two overdue items first; the heading retains total open count.
-    tasks_top, tasks_bottom = 452, 700
+    tasks_top, tasks_bottom = 452 + header_shift, 700 + header_shift
     overdue = sum(1 for task in tasks if task.get("overdue"))
     text(d, (MARGIN+12, tasks_top+23), "VIỆC CẦN LÀM", 31, True)
     count_label = f"{len(tasks)} việc" + (f" · {overdue} quá hạn" if overdue else "")
