@@ -1,7 +1,7 @@
 #!/bin/sh
 # Codex KingCarAuto Kindle dashboard loop.
 # Fetches a private-path GitHub Pages image, displays it, disables Wi-Fi,
-# and suspends until the next Vietnam-time boundary using the RTC.
+# and waits without suspending the Kindle until the next update.
 
 PC="${PC:-}"
 IMG=/mnt/us/dash.png
@@ -48,16 +48,7 @@ battery_level() {
 }
 
 next_delay() {
-  NOW=$(date -u +%s)
-  VN_SECONDS=$(((NOW + 7 * 3600) % 86400))
-  if [ "$VN_SECONDS" -ge 28800 ]; then
-    REMAINDER=$((VN_SECONDS % 900))
-    [ "$REMAINDER" -eq 0 ] && echo 900 || echo $((900 - REMAINDER))
-  elif [ "$VN_SECONDS" -lt 14400 ]; then
-    echo $((14400 - VN_SECONDS))
-  else
-    echo $((28800 - VN_SECONDS))
-  fi
+  echo 900
 }
 
 wifi_on() {
@@ -92,7 +83,8 @@ display_image() {
   fi
 }
 
-log "starting; Vietnam-time schedule is 00:00/04:00 and 08:00–23:45 every 15 minutes"
+lipc-set-prop com.lab126.powerd preventScreenSaver 1 >/dev/null 2>&1 || true
+log "starting; dashboard remains awake and refreshes every 15 minutes"
 rm -f "$STOP"
 
 while [ ! -f "$STOP" ]; do
@@ -119,15 +111,9 @@ while [ ! -f "$STOP" ]; do
   fi
 
   wifi_off
-  lipc-set-prop com.lab126.powerd preventScreenSaver 0 >/dev/null 2>&1 || true
   DELAY=$(next_delay)
-  log "Wi-Fi off; RTC sleep for ${DELAY}s"
-  if command -v rtcwake >/dev/null 2>&1; then
-    rtcwake -u -m mem -s "$DELAY" >/dev/null 2>&1 || sleep "$DELAY"
-  else
-    log "rtcwake missing; using regular sleep"
-    sleep "$DELAY"
-  fi
+  log "Wi-Fi off; next image check in ${DELAY}s (no suspend)"
+  sleep "$DELAY"
 done
 
 log "stop requested"
