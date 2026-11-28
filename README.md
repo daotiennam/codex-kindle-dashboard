@@ -34,11 +34,14 @@ The workflow runs in UTC. `*/15 1-16 * * *` is 08:00–23:45 Vietnam time every 
 
 ## Kindle
 
-The connected device is jailbroken, on firmware 5.18.1.1.1, and reports a Paperwhite 4 framebuffer at 1072 × 1448. Its existing Upstart autostart is configured under `/mnt/us`. [kindle/dash-loop.sh](kindle/dash-loop.sh) is the standalone loop: Wi-Fi on, download the Pages PNG, display with FBInk (or eips fallback), Wi-Fi off, then RTC suspend. It aligns updates to 00:00/04:00 and every 15 minutes from 08:00 to 24:00 Vietnam time. The secret Pages URL is stored only in the device's private `/mnt/us/dash-autostart.env`, not in this repository.
+The connected device is jailbroken, on firmware 5.18.1.1.1, and reports a Paperwhite 4 framebuffer at 1072 × 1448. Its existing Upstart autostart is configured under `/mnt/us`. [kindle/dash-loop.sh](kindle/dash-loop.sh) is the standalone loop: Wi-Fi on, download the Pages PNG, display with FBInk (or eips fallback), Wi-Fi off, then waits without suspending the Kindle. It keeps the screen awake and checks for an updated image every 15 minutes all day; Wi-Fi turns off between checks. The secret Pages URL is stored only in the device's private `/mnt/us/dash-autostart.env`, not in this repository.
 
-The loop leaves the stock screen-saver/power behavior enabled and logs low battery warnings. `rtcwake -m mem` and the device battery property are available on this Kindle. Pressing the power button uses the Kindle's stock sleep/wake behavior.
+The loop prevents the stock screen saver while active, keeps Wi-Fi off between checks, and logs low battery warnings.
 
 To update Apps Script without changing its URL: **Deploy → Manage deployments → Edit → Version: New version → Deploy**.
 
 Google Tasks REST reference: https://developers.google.com/workspace/tasks/reference/rest?hl=vi
+
+
+
 
