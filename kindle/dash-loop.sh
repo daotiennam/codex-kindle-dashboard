@@ -108,8 +108,17 @@ while [ ! -f "$STOP" ]; do
 
   wifi_off
   DELAY=900
-  log "Wi-Fi off; next image check in ${DELAY}s (no suspend)"
-  sleep "$DELAY"
+  log "Wi-Fi off; next image check in ${DELAY}s; refreshing the screen-saver veto every 2s"
+  REMAINING="$DELAY"
+  while [ "$REMAINING" -gt 0 ] && [ ! -f "$STOP" ]; do
+    # On some Kindle firmware this LIPC property only vetoes the next idle
+    # transition, so reassert it while waiting instead of sleeping through it.
+    lipc-set-prop com.lab126.powerd preventScreenSaver 1 >/dev/null 2>&1 || true
+    STEP=2
+    [ "$REMAINING" -lt "$STEP" ] && STEP="$REMAINING"
+    sleep "$STEP"
+    REMAINING=$((REMAINING - STEP))
+  done
 done
 
 log "stop requested"
