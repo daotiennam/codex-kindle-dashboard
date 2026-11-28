@@ -63,8 +63,8 @@ def text_fit(draw, value, max_width, size, bold=False):
     return value.rstrip() + "…"
 
 
-def brand_logo(draw, x, y, max_width):
-    """Draw a proportional wordmark sized to leave room for the live battery."""
+def brand_logo(draw, y, max_width):
+    """Draw a proportional, centered wordmark below the Kindle status icons."""
     size = 85
     labels = (("KingCar", BLACK), ("Auto", ACCENT), (" GLOBAL ", BLACK), ("2027", ACCENT))
     while size > 30:
@@ -72,7 +72,8 @@ def brand_logo(draw, x, y, max_width):
         if sum(draw.textlength(label, font=f) for label, _ in labels) <= max_width * SCALE:
             break
         size -= 1
-    cursor = x * SCALE
+    total_width = sum(draw.textlength(label, font=f) for label, _ in labels)
+    cursor = (WIDTH * SCALE - total_width) / 2
     baseline = y * SCALE
     for label, color in labels:
         draw.text((cursor, baseline), label, font=f, fill=color, anchor="ls")
@@ -134,8 +135,9 @@ def render(data, output):
     today_label = data.get("today_label", "Thứ Bảy · 28/11/2026")
     calendar_today_label = data.get("calendar_today_label", "Thứ Bảy 28/11")
     tomorrow_label = data.get("tomorrow_label", "Thứ Sáu")
-    # The Kindle draws its own native status bar and battery over the image.
-    brand_logo(d, MARGIN, 115, WIDTH - 2*MARGIN - 62)
+    # Keep the centered logo below the native Kindle status bar so its Wi-Fi
+    # and battery indicators remain unobstructed.
+    brand_logo(d, 145, WIDTH - 2*MARGIN)
     rule(d, (MARGIN, 188, WIDTH-MARGIN, 188), LIGHT, 1)
 
     # Two compact quota cards.
@@ -229,4 +231,5 @@ if __name__ == "__main__":
     output_path.parent.mkdir(parents=True, exist_ok=True)
     render(data, output_path)
     print(output_path.resolve())
+
 
