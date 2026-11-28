@@ -291,8 +291,16 @@ def collect_live_usage(timeout: float = 12.0) -> dict | None:
                 windows.append(window)
         order = {"5h": 0, "7d": 1}
         windows.sort(key=lambda w: order[w["name"]])
-        return {"tool": "codex", "label": "OpenAI Codex", "windows": windows,
-                "confidence": "live", "source": "app-server"} if windows else None
+        account_credits = result.get("credits") if isinstance(result, dict) else None
+        codex = {"tool": "codex", "label": "OpenAI Codex", "windows": windows,
+                 "confidence": "live", "source": "app-server"}
+        if isinstance(account_credits, dict) and account_credits.get("balance") is not None:
+            codex["credits"] = {
+                "balance": account_credits["balance"],
+                "has_credits": bool(account_credits.get("hasCredits")),
+                "unlimited": bool(account_credits.get("unlimited")),
+            }
+        return codex if windows or "credits" in codex else None
     finally:
         try:
             proc.stdin.close()
