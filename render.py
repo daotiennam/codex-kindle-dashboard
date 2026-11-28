@@ -72,9 +72,7 @@ def _window(codex, names):
 def _format_credit_balance(value):
     try:
         amount = float(value)
-        if amount.is_integer():
-            return str(int(amount))
-        return f"{amount:.2f}".rstrip("0").rstrip(".")
+        return str(int(round(amount)))
     except (TypeError, ValueError):
         return str(value)
 
@@ -146,9 +144,10 @@ def render(data, output):
     text(d, (quota_x, 178), f"Đặt lại {usage.get('weekly_reset', '—')}", 23, False, DARK)
     credit_balance = usage.get("credit_balance")
     if credit_balance is not None:
-        credit_x = WIDTH - MARGIN - 200
+        credit_width = 240
+        credit_x = WIDTH - MARGIN - credit_width
         d.rectangle((credit_x*SCALE, 66*SCALE, (WIDTH-MARGIN)*SCALE, 136*SCALE), fill=250)
-        text(d, (credit_x+12, 78), f"Còn {credit_balance} credit", 21, True)
+        text(d, (credit_x+12, 77), f"Còn {credit_balance} credit", 23, True)
         text(d, (credit_x+12, 111), "Số dư hiện tại", 18, False, DARK)
     bar(d, MARGIN, 242, WIDTH-2*MARGIN, 38, weekly)
     text(d, (MARGIN, 300), "ĐÃ TRÔI THỜI GIAN TRONG TUẦN", 21, True, DARK)
