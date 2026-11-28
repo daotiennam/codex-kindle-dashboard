@@ -160,34 +160,33 @@ def render(data, output):
     text(d, (WIDTH-MARGIN, 12), f"{weekly_remaining}%", 92, True, ACCENT, anchor="ra")
     credit_balance = usage.get("credit_balance")
     if credit_balance is not None:
-        text(d, (MARGIN, 112), f"TK Credit: {credit_balance}", 29, True, ACCENT)
-    text(d, (WIDTH-570, 111), "TUẦN NÀY CÒN", 22, True, ACCENT)
-    text(d, (WIDTH-355, 111), f"Đặt lại {usage.get('weekly_reset', '—')}", 20, False, DARK)
-    device = data.get("device") or {}
-    battery_percent = device.get("battery_percent") if isinstance(device, dict) else None
-    if battery_percent is not None:
-        text(d, (WIDTH-MARGIN, 111), f"{int(battery_percent)}%", 18, True, BLACK, anchor="ra")
-    bar(d, MARGIN, 142, WIDTH-2*MARGIN, 42, weekly)
-    rule(d, (MARGIN, 214, WIDTH-MARGIN, 214), LIGHT, 1)
+        text(d, (MARGIN, 127), f"TK Credit: {credit_balance}", 26, True, ACCENT)
+    text(d, (WIDTH-570, 127), "TUẦN NÀY CÒN", 22, True, ACCENT)
+    text(d, (WIDTH-355, 127), f"Đặt lại {usage.get('weekly_reset', '—')}", 20, False, DARK)
+    # Keep the quota bar 15 px below the credit line and clear of the large
+    # weekly percentage above it. Device battery is overlaid at screen bottom
+    # by dash-loop.sh, so it must not be painted into the header here.
+    bar(d, MARGIN, 169, WIDTH-2*MARGIN, 42, weekly_remaining)
+    rule(d, (MARGIN, 241, WIDTH-MARGIN, 241), LIGHT, 1)
 
     # Two compact quota cards.
     gap = 24
     card_w = (WIDTH-2*MARGIN-gap)//2
-    y1 = 239
+    y1 = 266
     cards = [
         (MARGIN, "PHIÊN 5 GIỜ", usage.get("session_5h_percent", 0), usage.get("session_5h_reset", "—")),
         (MARGIN+card_w+gap, "TUẦN 7 NGÀY", usage.get("seven_day_percent", 0), usage.get("seven_day_reset", "—")),
     ]
-    for x, title, raw_pct, reset in cards:
-        pct = max(0, min(100, int(raw_pct)))
+    for x, title, raw_used_pct, reset in cards:
+        remaining_pct = 100 - max(0, min(100, int(raw_used_pct)))
         text(d, (x+24, y1+22), title, 29, True)
-        text(d, (x+card_w-24, y1+22), f"CÒN {100-pct}%", 27, True, ACCENT, anchor="ra")
-        bar(d, x+24, y1+75, card_w-48, 22, pct)
+        text(d, (x+card_w-24, y1+22), f"CÒN {remaining_pct}%", 27, True, ACCENT, anchor="ra")
+        bar(d, x+24, y1+75, card_w-48, 22, remaining_pct)
         text(d, (x+24, y1+124), f"Đặt lại: {reset}", 21, False, DARK)
-    rule(d, (MARGIN, 425, WIDTH-MARGIN, 425), LIGHT, 1)
+    rule(d, (MARGIN, 452, WIDTH-MARGIN, 452), LIGHT, 1)
 
     # Task panel shows the two overdue items first; the heading retains total open count.
-    tasks_top, tasks_bottom = 454, 683
+    tasks_top, tasks_bottom = 481, 710
     overdue = sum(1 for task in tasks if task.get("overdue"))
     text(d, (MARGIN+12, tasks_top+23), "VIỆC CẦN LÀM", 31, True)
     count_label = f"{len(tasks)} việc" + (f" · {overdue} quá hạn" if overdue else "")
