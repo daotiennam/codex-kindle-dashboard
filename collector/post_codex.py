@@ -314,7 +314,8 @@ def post_usage(codex: dict) -> None:
         result = json.loads(response.read().decode("utf-8"))
     if not result.get("ok"):
         raise RuntimeError("Apps Script rejected the Codex usage update")
-    print("Codex usage posted from local rollout events:", result.get("savedAt", "ok"))
+    source = "live app-server" if codex.get("source") == "app-server" else "local rollout events"
+    print(f"Codex usage posted from {source}:", result.get("savedAt", "ok"))
 
 
 def main() -> None:
