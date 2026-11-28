@@ -105,7 +105,10 @@ while [ ! -f "$STOP" ]; do
     show_battery_warning "$BATTERY"
   else
     if wifi_on; then
-      if curl -fLsS --connect-timeout 20 --max-time 90 "$PC" -o "$TMP" 2>/dev/null && [ -s "$TMP" ]; then
+      SEP='?'
+      case "$PC" in *\?*) SEP='&';; esac
+      REQUEST_URL="${PC}${SEP}refresh=$(date +%s)"
+      if curl -fLsS -H 'Cache-Control: no-cache' --connect-timeout 20 --max-time 90 "$REQUEST_URL" -o "$TMP" 2>/dev/null && [ -s "$TMP" ]; then
         mv "$TMP" "$IMG"
         if display_image; then
           log "image updated; battery=${BATTERY}%"
