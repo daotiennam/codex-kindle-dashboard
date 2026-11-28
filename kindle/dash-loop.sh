@@ -79,13 +79,13 @@ show_battery_warning() {
 }
 
 display_image() {
-  # Suppress the Kindle clock/Wi-Fi overlay; keep the live battery readout in
-  # the lower-right corner, outside the dashboard's content area.
+  # Suppress Kindle clock/Wi-Fi overlays; place the live battery in the
+  # upper-right corner, matching the dashboard reference.
   hide_system_chrome
   if [ -x "$FBINK" ]; then
     "$FBINK" -g "file=$IMG" -W GC16 >/dev/null 2>&1 || return 1
     LEVEL=$(battery_level)
-    "$FBINK" -f -x -6 -y -2 "${LEVEL}%" >/dev/null 2>&1 || return 1
+    "$FBINK" -f -x -6 -y 2 "${LEVEL}%" >/dev/null 2>&1 || return 1
     hide_system_chrome
     return 0
   elif [ -x "$EIPS" ]; then
@@ -139,4 +139,3 @@ while [ ! -f "$STOP" ]; do
 done
 
 log "stop requested"
-
