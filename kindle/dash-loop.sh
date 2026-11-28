@@ -62,6 +62,7 @@ wifi_off() {
 show_system_chrome() {
   # Use the Kindle's own status bar for its native clock, Wi-Fi and battery UI.
   lipc-set-prop com.lab126.pillow disableEnablePillow enable >/dev/null 2>&1 || true
+  lipc-set-prop com.lab126.pillow interrogatePillow '{"pillowId":"default_status_bar","function":"nativeBridge.showMe();"}' >/dev/null 2>&1 || true
   /sbin/start statusbar >/dev/null 2>&1 || true
 }
 
@@ -169,3 +170,4 @@ while [ ! -f "$STOP" ]; do
 done
 
 log "stop requested"
+
