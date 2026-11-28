@@ -63,6 +63,17 @@ def text_fit(draw, value, max_width, size, bold=False):
     return value.rstrip() + "…"
 
 
+def section_text(draw, xy, value, size=30, bold=False, fill=BLACK, anchor=None):
+    """Render selected body sections 20% larger, including the existing size offset."""
+    larger_size = round((size + 4) * 1.2) - 4
+    text(draw, xy, value, larger_size, bold, fill, anchor)
+
+
+def section_text_fit(draw, value, max_width, size, bold=False):
+    larger_size = round((size + 4) * 1.2) - 4
+    return text_fit(draw, value, max_width, larger_size, bold)
+
+
 def brand_logo(draw, y, max_width):
     """Draw a proportional, centered wordmark below the Kindle status icons."""
     size = 85
@@ -162,47 +173,47 @@ def render(data, output):
     # Task panel shows the two overdue items first; the heading retains total open count.
     tasks_top, tasks_bottom = 452 + header_shift, 700 + header_shift
     overdue = sum(1 for task in tasks if task.get("overdue"))
-    text(d, (MARGIN+12, tasks_top+23), "VIỆC CẦN LÀM", 31, True)
+    section_text(d, (MARGIN+12, tasks_top+23), "VIỆC CẦN LÀM", 31, True)
     count_label = f"{len(tasks)} việc" + (f" · {overdue} quá hạn" if overdue else "")
-    text(d, (WIDTH-MARGIN-12, tasks_top+28), count_label, 21, False, DARK, anchor="ra")
+    section_text(d, (WIDTH-MARGIN-12, tasks_top+28), count_label, 21, False, DARK, anchor="ra")
     rule(d, (MARGIN+12, tasks_top+63, WIDTH-MARGIN-12, tasks_top+63), BLACK, 2)
     task_y = tasks_top + 73
     for task in tasks[:2]:
-        box = (MARGIN+12, task_y+12, MARGIN+36, task_y+36)
+        box = (MARGIN+10, task_y+10, MARGIN+38, task_y+38)
         d.rectangle(tuple(v*SCALE for v in box), outline=BLACK, width=2*SCALE,
                     fill=BLACK if task.get("completed") else WHITE)
-        task_title = text_fit(d, task.get("title", ""), WIDTH-300 if task.get("overdue") else WIDTH-150, 22)
-        text(d, (MARGIN+58, task_y+7), task_title, 22)
+        task_title = section_text_fit(d, task.get("title", ""), WIDTH-300 if task.get("overdue") else WIDTH-150, 22)
+        section_text(d, (MARGIN+58, task_y+7), task_title, 22)
         if task.get("overdue"):
-            text(d, (WIDTH-MARGIN-75, task_y+8), "QUÁ HẠN", 16, True, BLACK, anchor="ma")
+            section_text(d, (WIDTH-MARGIN-75, task_y+8), "QUÁ HẠN", 16, True, BLACK, anchor="ma")
         rule(d, (MARGIN+12, task_y+51, WIDTH-MARGIN-12, task_y+51), LIGHT, 1)
         task_y += 63
     rule(d, (MARGIN, tasks_bottom, WIDTH-MARGIN, tasks_bottom), LIGHT, 1)
 
     # Calendar below tasks; tomorrow is a quiet secondary strip at the bottom.
-    text(d, (MARGIN+12, 904), "LỊCH HÔM NAY", 30, True)
-    text(d, (WIDTH-MARGIN-12, 910), calendar_today_label, 21, True, DARK, anchor="ra")
+    section_text(d, (MARGIN+12, 904), "LỊCH HÔM NAY", 30, True)
+    section_text(d, (WIDTH-MARGIN-12, 910), calendar_today_label, 21, True, DARK, anchor="ra")
     rule(d, (MARGIN+12, 947, WIDTH-MARGIN-12, 947), BLACK, 2)
     if today:
         row_y = 973
         for event in today[:3]:
-            text(d, (MARGIN+12, row_y), event.get("time", ""), 25, True)
-            text(d, (MARGIN+132, row_y), text_fit(d, event.get("title", ""), WIDTH-220, 25), 25)
+            section_text(d, (MARGIN+12, row_y), event.get("time", ""), 25, True)
+            section_text(d, (MARGIN+132, row_y), section_text_fit(d, event.get("title", ""), WIDTH-220, 25), 25)
             rule(d, (MARGIN+12, row_y+43, WIDTH-MARGIN-12, row_y+43), LIGHT, 1)
             row_y += 61
     else:
-        text(d, (MARGIN+12, 975), "Không có sự kiện nào.", 24, False, MID)
+        section_text(d, (MARGIN+12, 975), "Không có sự kiện nào.", 24, False, MID)
 
-    text(d, (MARGIN+12, 1300), f"NGÀY MAI · {tomorrow_label.upper()}", 25, True, MID)
+    section_text(d, (MARGIN+12, 1300), f"NGÀY MAI · {tomorrow_label.upper()}", 25, True, MID)
     rule(d, (MARGIN+12, 1342, WIDTH-MARGIN-12, 1342), MID, 2)
     if tomorrow:
         row_y = 1360
         for event in tomorrow[:2]:
-            text(d, (MARGIN+12, row_y), event.get("time", ""), 23, True, MID)
-            text(d, (MARGIN+132, row_y), text_fit(d, event.get("title", ""), WIDTH-220, 23), 23, False, MID)
+            section_text(d, (MARGIN+12, row_y), event.get("time", ""), 23, True, MID)
+            section_text(d, (MARGIN+132, row_y), section_text_fit(d, event.get("title", ""), WIDTH-220, 23), 23, False, MID)
             row_y += 50
     else:
-        text(d, (MARGIN+12, 1360), "Chưa có lịch.", 24, False, MID)
+        section_text(d, (MARGIN+12, 1360), "Chưa có lịch.", 24, False, MID)
 
     image.resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS).save(output, format="PNG", optimize=True)
 
