@@ -94,23 +94,10 @@ def _window(codex, names):
     return {}
 
 
-def _format_credit_balance(value):
-    try:
-        amount = float(value)
-        return str(int(round(amount)))
-    except (TypeError, ValueError):
-        return str(value)
-
-
 def normalize_usage(data):
     usage = data.get("usage", {})
     if "weekly_percent" in usage:
-        result = dict(usage)
-        codex = data.get("codex") or data.get("codex_usage") or data.get("codexUsage") or {}
-        credits = codex.get("credits") or {} if isinstance(codex, dict) else {}
-        if isinstance(credits, dict) and credits.get("balance") is not None:
-            result["credit_balance"] = _format_credit_balance(credits["balance"])
-        return result
+        return dict(usage)
     codex = data.get("codex") or data.get("codex_usage") or data.get("codexUsage") or {}
     if not isinstance(codex, dict):
         return {}
@@ -131,9 +118,6 @@ def normalize_usage(data):
         "seven_day_percent": round(weekly_pct),
         "seven_day_reset": formatted_reset(seven),
     }
-    credits = codex.get("credits") or {}
-    if isinstance(credits, dict) and credits.get("balance") is not None:
-        result["credit_balance"] = _format_credit_balance(credits["balance"])
     return result
 
 
@@ -148,11 +132,9 @@ def render(data, output):
     today_label = data.get("today_label", "Thứ Bảy · 28/11/2026")
     calendar_today_label = data.get("calendar_today_label", "Thứ Bảy 28/11")
     tomorrow_label = data.get("tomorrow_label", "Thứ Sáu")
-    # Header follows the supplied reference: logo, live battery at top-right,
-    # then the account's credit balance at the right. Codex has no Fable meter.
+    # Header follows the supplied reference: wordmark with live device battery
+    # at the upper right. The app's system bar stays hidden to keep it clean.
     brand_logo(d, MARGIN, 82, WIDTH - 2*MARGIN - 100)
-    credit_balance = usage.get("credit_balance", "—")
-    text(d, (WIDTH-MARGIN, 137), f"Credit: {credit_balance}", 24, True, DARK, anchor="ra")
     device = data.get("device") or {}
     battery = device.get("battery_percent") if isinstance(device, dict) else None
     if battery is not None:
