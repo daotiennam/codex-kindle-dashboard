@@ -163,6 +163,10 @@ def render(data, output):
         text(d, (MARGIN, 112), f"TK Credit: {credit_balance}", 29, True, ACCENT)
     text(d, (WIDTH-570, 111), "TUẦN NÀY CÒN", 22, True, ACCENT)
     text(d, (WIDTH-355, 111), f"Đặt lại {usage.get('weekly_reset', '—')}", 20, False, DARK)
+    device = data.get("device") or {}
+    battery_percent = device.get("battery_percent") if isinstance(device, dict) else None
+    if battery_percent is not None:
+        text(d, (WIDTH-MARGIN, 111), f"{int(battery_percent)}%", 18, True, BLACK, anchor="ra")
     bar(d, MARGIN, 142, WIDTH-2*MARGIN, 42, weekly)
     rule(d, (MARGIN, 214, WIDTH-MARGIN, 214), LIGHT, 1)
 
