@@ -3,10 +3,9 @@ from __future__ import annotations
 import json
 import argparse
 import os
-import sys
 import urllib.parse
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 from PIL import Image, ImageDraw, ImageFont
@@ -62,12 +61,18 @@ def text_fit(draw, value, max_width, size, bold=False):
     return value.rstrip() + "…"
 
 
-def brand_logo(draw, x, y):
-    """Draw the horizontal KingCarAuto Global 2027 wordmark in monochrome."""
-    f = italic_font(45)
+def brand_logo(draw, x, y, max_width):
+    """Draw a proportional wordmark sized to leave room for the live battery."""
+    size = 65
+    labels = (("KingCar", BLACK), ("Auto", ACCENT), (" GLOBAL ", BLACK), ("2027", ACCENT))
+    while size > 30:
+        f = italic_font(size)
+        if sum(draw.textlength(label, font=f) for label, _ in labels) <= max_width * SCALE:
+            break
+        size -= 1
     cursor = x * SCALE
     baseline = y * SCALE
-    for label, color in (("KingCar", BLACK), ("Auto", ACCENT), (" GLOBAL ", BLACK), ("2027", ACCENT)):
+    for label, color in labels:
         draw.text((cursor, baseline), label, font=f, fill=color, anchor="ls")
         cursor += draw.textlength(label, font=f)
 
@@ -114,22 +119,13 @@ def normalize_usage(data):
     weekly_pct = float(seven.get("pct", seven.get("percent", 0)) or 0)
     five_pct = float(five.get("pct", five.get("percent", 0)) or 0)
     tz = ZoneInfo("Asia/Ho_Chi_Minh")
-    now = datetime.now(tz)
 
     def formatted_reset(window):
         reset = _parse_time(window.get("resets_at"))
         return reset.astimezone(tz).strftime("%d/%m · %H:%M") if reset else "—"
 
-    weekly_reset = _parse_time(seven.get("resets_at"))
-    if weekly_reset:
-        elapsed = 100 * (1 - (weekly_reset.astimezone(tz) - now).total_seconds() / timedelta(days=7).total_seconds())
-        elapsed = max(0, min(100, round(elapsed)))
-    else:
-        elapsed = 0
     result = {
         "weekly_percent": round(weekly_pct),
-        "weekly_time_elapsed_percent": elapsed,
-        "weekly_reset": formatted_reset(seven),
         "session_5h_percent": round(five_pct),
         "session_5h_reset": formatted_reset(five),
         "seven_day_percent": round(weekly_pct),
@@ -152,27 +148,21 @@ def render(data, output):
     today_label = data.get("today_label", "Thứ Bảy · 28/11/2026")
     calendar_today_label = data.get("calendar_today_label", "Thứ Bảy 28/11")
     tomorrow_label = data.get("tomorrow_label", "Thứ Sáu")
-    weekly = max(0, min(100, int(usage.get("weekly_percent", 0))))
-    weekly_remaining = 100 - weekly
-
-    # Brand and remaining-balance header, following the supplied reference.
-    brand_logo(d, MARGIN, 70)
-    text(d, (WIDTH-MARGIN, 12), f"{weekly_remaining}%", 92, True, ACCENT, anchor="ra")
-    credit_balance = usage.get("credit_balance")
-    if credit_balance is not None:
-        text(d, (MARGIN, 127), f"TK Credit: {credit_balance}", 26, True, ACCENT)
-    text(d, (WIDTH-570, 127), "TUẦN NÀY CÒN", 22, True, ACCENT)
-    text(d, (WIDTH-355, 127), f"Đặt lại {usage.get('weekly_reset', '—')}", 20, False, DARK)
-    # Keep the quota bar 15 px below the credit line and clear of the large
-    # weekly percentage above it. Device battery is overlaid at screen bottom
-    # by dash-loop.sh, so it must not be painted into the header here.
-    bar(d, MARGIN, 169, WIDTH-2*MARGIN, 42, weekly_remaining)
-    rule(d, (MARGIN, 241, WIDTH-MARGIN, 241), LIGHT, 1)
+    # Header follows the supplied reference: logo, live battery at top-right,
+    # then the account's credit balance at the right. Codex has no Fable meter.
+    brand_logo(d, MARGIN, 82, WIDTH - 2*MARGIN - 100)
+    credit_balance = usage.get("credit_balance", "—")
+    text(d, (WIDTH-MARGIN, 137), f"Credit: {credit_balance}", 24, True, DARK, anchor="ra")
+    device = data.get("device") or {}
+    battery = device.get("battery_percent") if isinstance(device, dict) else None
+    if battery is not None:
+        text(d, (WIDTH-MARGIN, 12), f"{int(battery)}%", 20, True, BLACK, anchor="ra")
+    rule(d, (MARGIN, 188, WIDTH-MARGIN, 188), LIGHT, 1)
 
     # Two compact quota cards.
     gap = 24
     card_w = (WIDTH-2*MARGIN-gap)//2
-    y1 = 266
+    y1 = 223
     cards = [
         (MARGIN, "PHIÊN 5 GIỜ", usage.get("session_5h_percent", 0), usage.get("session_5h_reset", "—")),
         (MARGIN+card_w+gap, "TUẦN 7 NGÀY", usage.get("seven_day_percent", 0), usage.get("seven_day_reset", "—")),
@@ -182,11 +172,11 @@ def render(data, output):
         text(d, (x+24, y1+22), title, 29, True)
         text(d, (x+card_w-24, y1+22), f"CÒN {remaining_pct}%", 27, True, ACCENT, anchor="ra")
         bar(d, x+24, y1+75, card_w-48, 22, remaining_pct)
-        text(d, (x+24, y1+124), f"Đặt lại: {reset}", 21, False, DARK)
-    rule(d, (MARGIN, 452, WIDTH-MARGIN, 452), LIGHT, 1)
+        text(d, (x+24, y1+132), f"Đặt lại: {reset}", 21, False, DARK)
+    rule(d, (MARGIN, 420, WIDTH-MARGIN, 420), LIGHT, 1)
 
     # Task panel shows the two overdue items first; the heading retains total open count.
-    tasks_top, tasks_bottom = 481, 710
+    tasks_top, tasks_bottom = 452, 700
     overdue = sum(1 for task in tasks if task.get("overdue"))
     text(d, (MARGIN+12, tasks_top+23), "VIỆC CẦN LÀM", 31, True)
     count_label = f"{len(tasks)} việc" + (f" · {overdue} quá hạn" if overdue else "")
@@ -219,16 +209,16 @@ def render(data, output):
     else:
         text(d, (MARGIN+12, 975), "Không có sự kiện nào.", 24, False, MID)
 
-    text(d, (MARGIN+12, 1280), f"NGÀY MAI · {tomorrow_label.upper()}", 25, True, MID)
-    rule(d, (MARGIN+12, 1322, WIDTH-MARGIN-12, 1322), MID, 2)
+    text(d, (MARGIN+12, 1300), f"NGÀY MAI · {tomorrow_label.upper()}", 25, True, MID)
+    rule(d, (MARGIN+12, 1342, WIDTH-MARGIN-12, 1342), MID, 2)
     if tomorrow:
-        row_y = 1340
+        row_y = 1360
         for event in tomorrow[:2]:
             text(d, (MARGIN+12, row_y), event.get("time", ""), 23, True, MID)
             text(d, (MARGIN+132, row_y), text_fit(d, event.get("title", ""), WIDTH-220, 23), 23, False, MID)
             row_y += 50
     else:
-        text(d, (MARGIN+12, 1340), "Chưa có lịch.", 24, False, MID)
+        text(d, (MARGIN+12, 1360), "Chưa có lịch.", 24, False, MID)
 
     image.resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS).save(output, format="PNG", optimize=True)
 
@@ -260,5 +250,4 @@ if __name__ == "__main__":
     output_path.parent.mkdir(parents=True, exist_ok=True)
     render(data, output_path)
     print(output_path.resolve())
-
 
