@@ -1,7 +1,6 @@
 #!/bin/sh
 # Codex KingCarAuto Kindle dashboard loop.
-# Fetches a private-path GitHub Pages image, displays it, disables Wi-Fi,
-# and waits without suspending the Kindle until the next update.
+# Fetches a private-path GitHub Pages image and keeps Wi-Fi enabled.
 
 PC="${PC:-}"
 IMG=/mnt/us/dash.png
@@ -55,10 +54,6 @@ if [ -f "$PIDFILE" ]; then
 fi
 echo $$ > "$PIDFILE"
 
-wifi_off() {
-  lipc-set-prop com.lab126.wifid enable 0 >/dev/null 2>&1 || true
-}
-
 hide_system_chrome() {
   # Keep Kindle clock/Wi-Fi chrome out of the dashboard's header.
   lipc-set-prop com.lab126.pillow disableEnablePillow disable >/dev/null 2>&1 || true
@@ -79,7 +74,8 @@ show_battery_percent() {
 
 cleanup() {
   lipc-set-prop com.lab126.powerd preventScreenSaver 0 >/dev/null 2>&1 || true
-  wifi_off
+  lipc-set-prop com.lab126.wifid enable 1 >/dev/null 2>&1 || true
+  wpa_cli -i wlan0 reassociate >/dev/null 2>&1 || true
   lipc-set-prop com.lab126.pillow disableEnablePillow enable >/dev/null 2>&1 || true
   /sbin/start statusbar >/dev/null 2>&1 || true
   rm -f "$PIDFILE" "$TMP"
@@ -135,7 +131,9 @@ display_image() {
 }
 
 lipc-set-prop com.lab126.powerd preventScreenSaver 1 >/dev/null 2>&1 || true
-log "starting; dashboard remains awake and refreshes every 15 minutes"
+lipc-set-prop com.lab126.wifid enable 1 >/dev/null 2>&1 || true
+wpa_cli -i wlan0 reassociate >/dev/null 2>&1 || true
+log "starting; dashboard remains awake, keeps Wi-Fi on, and refreshes every 15 minutes"
 rm -f "$STOP"
 
 # Restore the last saved dashboard before waiting for Wi-Fi after a reboot.
@@ -176,9 +174,8 @@ while [ ! -f "$STOP" ]; do
     show_battery_warning "$BATTERY"
   fi
 
-  wifi_off
   DELAY=900
-  log "Wi-Fi off; next image check in ${DELAY}s; refreshing the screen-saver veto every 2s"
+  log "Wi-Fi remains on; next image check in ${DELAY}s; refreshing the screen-saver veto every 2s"
   REMAINING="$DELAY"
   while [ "$REMAINING" -gt 0 ] && [ ! -f "$STOP" ]; do
     # On some Kindle firmware this LIPC property only vetoes the next idle
