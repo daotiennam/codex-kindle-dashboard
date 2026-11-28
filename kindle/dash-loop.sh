@@ -138,6 +138,16 @@ lipc-set-prop com.lab126.powerd preventScreenSaver 1 >/dev/null 2>&1 || true
 log "starting; dashboard remains awake and refreshes every 15 minutes"
 rm -f "$STOP"
 
+# Restore the last saved dashboard before waiting for Wi-Fi after a reboot.
+if [ -s "$IMG" ]; then
+  hide_native_statusbar
+  if display_image; then
+    log "displayed cached dashboard at startup"
+  else
+    log "cached dashboard display command failed"
+  fi
+fi
+
 while [ ! -f "$STOP" ]; do
   BATTERY=$(battery_level)
   hide_native_statusbar
