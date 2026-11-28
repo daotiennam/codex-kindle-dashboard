@@ -7,7 +7,11 @@ from __future__ import annotations
 
 import json
 import os
+import queue
+import shutil
+import subprocess
 import sys
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -201,6 +205,107 @@ def collect_codex_usage() -> dict | None:
     return selection["codex"]
 
 
+def app_server_command() -> list[str] | None:
+    """Resolve the installed Codex executable without reading its credentials."""
+    configured = os.environ.get("CODEX_EXE")
+    candidates = [configured] if configured else []
+    found = shutil.which("codex.exe") or shutil.which("codex")
+    if found:
+        candidates.append(found)
+    local = os.environ.get("LOCALAPPDATA")
+    if local:
+        candidates.extend(str(p) for p in Path(local).glob("OpenAI/Codex/bin/*/codex.exe"))
+        candidates.extend(str(p) for p in Path(local).glob("Programs/OpenAI/Codex/bin/codex.exe"))
+    for candidate in candidates:
+        if candidate and Path(candidate).is_file():
+            return [candidate, "app-server"]
+    return None
+
+
+def collect_live_usage(timeout: float = 12.0) -> dict | None:
+    """Ask Codex app-server for its current account limits (auth stays in Codex)."""
+    command = app_server_command()
+    if not command:
+        return None
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
+                            errors="replace", bufsize=1, creationflags=flags)
+    messages: queue.Queue[str | None] = queue.Queue()
+
+    def read_stdout() -> None:
+        try:
+            for line in proc.stdout:
+                messages.put(line)
+        finally:
+            messages.put(None)
+
+    threading.Thread(target=read_stdout, daemon=True).start()
+
+    def send(message: dict) -> None:
+        proc.stdin.write(json.dumps(message, separators=(",", ":")) + "\n")
+        proc.stdin.flush()
+
+    def response(request_id: int, deadline: float) -> dict:
+        import time
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("Codex app-server timed out")
+            try:
+                line = messages.get(timeout=remaining)
+            except queue.Empty as exc:
+                raise TimeoutError("Codex app-server timed out") from exc
+            if line is None:
+                raise RuntimeError("Codex app-server exited before replying")
+            try:
+                msg = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if msg.get("id") == request_id:
+                if msg.get("error"):
+                    raise RuntimeError("Codex app-server rejected usage request")
+                return msg
+
+    import time
+    deadline = time.monotonic() + timeout
+    try:
+        send({"id": 1, "method": "initialize", "params": {
+            "clientInfo": {"name": "codex-kindle-dashboard", "version": "1.0"}}})
+        response(1, deadline)
+        send({"method": "initialized", "params": {}})
+        send({"id": 2, "method": "account/rateLimits/read", "params": {}})
+        result = response(2, deadline).get("result", {}).get("rateLimits", {})
+        windows = []
+        for slot, raw in result.items():
+            if not isinstance(raw, dict):
+                continue
+            duration = raw.get("windowDurationMins")
+            name = {300: "5h", 10080: "7d"}.get(duration)
+            pct = raw.get("usedPercent")
+            if name and isinstance(pct, (int, float)):
+                window = {"name": name, "pct": float(pct)}
+                reset = raw.get("resetsAt")
+                if isinstance(reset, (int, float)) and reset > 0:
+                    window["resets_at"] = datetime.fromtimestamp(reset, timezone.utc).isoformat().replace("+00:00", "Z")
+                windows.append(window)
+        order = {"5h": 0, "7d": 1}
+        windows.sort(key=lambda w: order[w["name"]])
+        return {"tool": "codex", "label": "OpenAI Codex", "windows": windows,
+                "confidence": "live", "source": "app-server"} if windows else None
+    finally:
+        try:
+            proc.stdin.close()
+        except (OSError, AttributeError):
+            pass
+        if proc.poll() is None:
+            proc.terminate()
+        try:
+            proc.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+
+
 def post_usage(codex: dict) -> None:
     body = json.dumps({"codex": codex}, separators=(",", ":")).encode("utf-8")
     url = GAS_URL + "?" + urllib.parse.urlencode({"token": INGEST_TOKEN})
@@ -213,9 +318,14 @@ def post_usage(codex: dict) -> None:
 
 
 def main() -> None:
-    codex = collect_codex_usage()
+    try:
+        codex = collect_live_usage()
+    except (OSError, RuntimeError, TimeoutError, ValueError) as exc:
+        print("Live Codex usage read unavailable; trying local rollout snapshot:", str(exc), file=sys.stderr)
+        codex = None
+    codex = codex or collect_codex_usage()
     if codex is None:
-        print("No Codex token_count events found; retaining the last bridge snapshot")
+        print("No live limits or Codex token_count events found; retaining the last bridge snapshot")
         return
     post_usage(codex)
 
