@@ -47,10 +47,6 @@ battery_level() {
   echo "$VALUE"
 }
 
-next_delay() {
-  echo 900
-}
-
 wifi_on() {
   lipc-set-prop com.lab126.wifid enable 1 >/dev/null 2>&1 || true
   wpa_cli -i wlan0 reassociate >/dev/null 2>&1 || true
@@ -111,7 +107,7 @@ while [ ! -f "$STOP" ]; do
   fi
 
   wifi_off
-  DELAY=$(next_delay)
+  DELAY=900
   log "Wi-Fi off; next image check in ${DELAY}s (no suspend)"
   sleep "$DELAY"
 done
