@@ -34,14 +34,13 @@ The workflow runs in UTC. `*/15 1-16 * * *` is 08:00–23:45 Vietnam time every 
 
 ## Kindle
 
-The connected device is jailbroken, on firmware 5.18.1.1.1, and reports a Paperwhite 4 framebuffer at 1072 × 1448. The Upstart job in [kindle/kindle-dashboard.conf](kindle/kindle-dashboard.conf) runs [kindle/dash-autostart.sh](kindle/dash-autostart.sh) in the foreground and respawns it if the dashboard loop exits. [kindle/dash-loop.sh](kindle/dash-loop.sh) enables Wi-Fi, downloads and displays the Pages PNG with FBInk (or eips fallback), then disables Wi-Fi while the dashboard remains awake. It refreshes every 15 minutes. The Kindle status bar is stopped repeatedly so its clock and Wi-Fi icon do not cover the image; the live battery percentage is drawn at the lower right. The secret Pages URL is stored only in the device's private `/mnt/us/dash-autostart.env`, not in this repository.
+The connected device is jailbroken, on firmware 5.18.1.1.1, and reports a Paperwhite 4 framebuffer at 1072 × 1448. The Upstart job in [kindle/kindle-dashboard.conf](kindle/kindle-dashboard.conf) runs [kindle/dash-autostart.sh](kindle/dash-autostart.sh) in the foreground and respawns it if the dashboard loop exits. [kindle/dash-loop.sh](kindle/dash-loop.sh) enables Wi-Fi, downloads and displays the Pages PNG with FBInk (or eips fallback), then disables Wi-Fi while the dashboard remains awake. It refreshes every 15 minutes. The Kindle status bar is stopped repeatedly so its clock and Wi-Fi icon do not cover the image; the live battery percentage is drawn at the upper right. Codex shows the shared 5-hour and 7-day limits and the current account credit balance. The secret Pages URL is stored only in the device's private `/mnt/us/dash-autostart.env`, not in this repository.
 
 The loop reasserts the screen-saver veto and suppresses the status bar every 2 seconds while active, keeps Wi-Fi off between checks, and logs low battery warnings. Kindle firmware may treat a single `preventScreenSaver=1` write as a one-shot veto.
 
 To update Apps Script without changing its URL: **Deploy → Manage deployments → Edit → Version: New version → Deploy**.
 
 Google Tasks REST reference: https://developers.google.com/workspace/tasks/reference/rest?hl=vi
-
 
 
 
