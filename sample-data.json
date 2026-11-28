@@ -15,6 +15,9 @@
   "codex": {
     "credits": {"balance": 50}
   },
+  "device": {
+    "battery_percent": 88
+  },
   "calendar": {
     "today": [
       {"time": "09:00", "title": "Rà soát kế hoạch tuần"},
