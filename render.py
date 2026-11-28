@@ -20,7 +20,9 @@ _FONT_CANDIDATES = [
 ]
 FONT_REG, FONT_BOLD = next(((regular,bold) for regular,bold in _FONT_CANDIDATES if regular.exists() and bold.exists()), _FONT_CANDIDATES[-1])
 _FONT_ITALIC_CANDIDATES = [
+    Path(r"C:\Windows\Fonts\arialnbi.ttf"),
     Path(r"C:\Windows\Fonts\arialbi.ttf"),
+    Path("/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-BoldOblique.ttf"),
     Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-BoldOblique.ttf"),
 ]
 FONT_BOLD_ITALIC = next((candidate for candidate in _FONT_ITALIC_CANDIDATES if candidate.exists()), FONT_BOLD)
@@ -63,7 +65,7 @@ def text_fit(draw, value, max_width, size, bold=False):
 
 def brand_logo(draw, x, y, max_width):
     """Draw a proportional wordmark sized to leave room for the live battery."""
-    size = 65
+    size = 85
     labels = (("KingCar", BLACK), ("Auto", ACCENT), (" GLOBAL ", BLACK), ("2027", ACCENT))
     while size > 30:
         f = italic_font(size)
@@ -134,7 +136,7 @@ def render(data, output):
     tomorrow_label = data.get("tomorrow_label", "Thứ Sáu")
     # Header follows the supplied reference: wordmark with live device battery
     # at the upper right. The app's system bar stays hidden to keep it clean.
-    brand_logo(d, MARGIN, 82, WIDTH - 2*MARGIN - 100)
+    brand_logo(d, MARGIN, 115, WIDTH - 2*MARGIN - 62)
     device = data.get("device") or {}
     battery = device.get("battery_percent") if isinstance(device, dict) else None
     if battery is not None:
