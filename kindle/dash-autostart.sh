@@ -31,17 +31,8 @@ if [ ! -f "$LOOP" ]; then
   exit 1
 fi
 
-# Let the framework and Wi-Fi finish connecting before the first fetch.
-remaining=90
-STATE=""
-while [ "$remaining" -gt 0 ]; do
-  STATE=$(lipc-get-prop com.lab126.wifid cmState 2>/dev/null)
-  [ "$STATE" = "CONNECTED" ] && break
-  sleep 3
-  remaining=$((remaining - 3))
-done
-
+STATE=$(lipc-get-prop com.lab126.wifid cmState 2>/dev/null)
 rm -f /mnt/us/dash-loop.stop
-log "starting foreground dashboard loop (wifi=${STATE:-unknown})"
+log "starting dashboard immediately with cached image first (wifi=${STATE:-unknown})"
 exec /bin/sh "$LOOP" >> "$LOOP_LOG" 2>&1
 
