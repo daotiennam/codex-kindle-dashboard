@@ -59,11 +59,22 @@ wifi_off() {
   lipc-set-prop com.lab126.wifid enable 0 >/dev/null 2>&1 || true
 }
 
-show_system_chrome() {
-  # Use the Kindle's own status bar for its native clock, Wi-Fi and battery UI.
-  lipc-set-prop com.lab126.pillow disableEnablePillow enable >/dev/null 2>&1 || true
-  lipc-set-prop com.lab126.pillow interrogatePillow '{"pillowId":"default_status_bar","function":"nativeBridge.showMe();"}' >/dev/null 2>&1 || true
-  /sbin/start statusbar >/dev/null 2>&1 || true
+hide_system_chrome() {
+  # Keep Kindle clock/Wi-Fi chrome out of the dashboard's header.
+  lipc-set-prop com.lab126.pillow disableEnablePillow disable >/dev/null 2>&1 || true
+}
+
+hide_native_statusbar() {
+  hide_system_chrome
+  /sbin/stop statusbar >/dev/null 2>&1 || true
+}
+
+show_battery_percent() {
+  LEVEL="$1"
+  [ -n "$LEVEL" ] || return 0
+  if [ -x "$FBINK" ]; then
+    "$FBINK" -x -4 -y 0 "${LEVEL}%" >/dev/null 2>&1 || true
+  fi
 }
 
 cleanup() {
@@ -108,15 +119,15 @@ show_battery_warning() {
 }
 
 display_image() {
-  # Keep Kindle's native status bar visible; it owns the battery display.
-  show_system_chrome
   if [ -x "$FBINK" ]; then
     "$FBINK" -g "file=$IMG" -W GC16 >/dev/null 2>&1 || return 1
-    show_system_chrome
+    hide_native_statusbar
+    show_battery_percent "$(battery_level)"
     return 0
   elif [ -x "$EIPS" ]; then
     "$EIPS" -g "$IMG" >/dev/null 2>&1 || return 1
-    show_system_chrome
+    hide_native_statusbar
+    show_battery_percent "$(battery_level)"
     return 0
   else
     return 1
@@ -129,6 +140,8 @@ rm -f "$STOP"
 
 while [ ! -f "$STOP" ]; do
   BATTERY=$(battery_level)
+  hide_native_statusbar
+  show_battery_percent "$BATTERY"
   if [ "$BATTERY" -le "$CRITICAL_BATTERY" ]; then
     show_battery_warning "$BATTERY"
   else
@@ -161,7 +174,7 @@ while [ ! -f "$STOP" ]; do
     # On some Kindle firmware this LIPC property only vetoes the next idle
     # transition, so reassert it while waiting instead of sleeping through it.
     lipc-set-prop com.lab126.powerd preventScreenSaver 1 >/dev/null 2>&1 || true
-    show_system_chrome
+    hide_system_chrome
     STEP=2
     [ "$REMAINING" -lt "$STEP" ] && STEP="$REMAINING"
     sleep "$STEP"
