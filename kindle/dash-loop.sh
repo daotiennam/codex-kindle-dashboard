@@ -9,6 +9,7 @@ TMP=/mnt/us/dash.png.tmp
 LOG=/mnt/us/codex-dashboard.log
 STOP=/mnt/us/dash-loop.stop
 PIDFILE=/mnt/us/dash-loop.pid
+LOCKDIR=/mnt/us/dash-loop.lock
 FBINK=/usr/bin/fbink
 EIPS=/usr/sbin/eips
 LOW_BATTERY=15
@@ -21,12 +22,36 @@ if [ -z "$PC" ]; then
   exit 2
 fi
 
+if ! mkdir "$LOCKDIR" 2>/dev/null; then
+  LOCK_PID=$(cat "$LOCKDIR/pid" 2>/dev/null)
+  LOCK_CMD=""
+  if [ -n "$LOCK_PID" ] && kill -0 "$LOCK_PID" 2>/dev/null; then
+    LOCK_CMD=$(tr '\000' ' ' < "/proc/$LOCK_PID/cmdline" 2>/dev/null)
+  fi
+  case "$LOCK_CMD" in
+    *"/mnt/us/dash-loop.sh"*)
+      echo "[codex-dashboard] another loop is active (pid $LOCK_PID)" >> "$LOG"
+      exit 0
+      ;;
+  esac
+  rm -f "$LOCKDIR/pid"
+  rmdir "$LOCKDIR" 2>/dev/null || true
+  if ! mkdir "$LOCKDIR" 2>/dev/null; then
+    echo "[codex-dashboard] another instance acquired the lock" >> "$LOG"
+    exit 0
+  fi
+fi
+echo $$ > "$LOCKDIR/pid"
+
 if [ -f "$PIDFILE" ]; then
   OLD_PID=$(cat "$PIDFILE" 2>/dev/null)
+  OLD_CMD=""
   if [ -n "$OLD_PID" ] && kill -0 "$OLD_PID" 2>/dev/null; then
-    kill "$OLD_PID" 2>/dev/null
-    sleep 1
+    OLD_CMD=$(tr '\000' ' ' < "/proc/$OLD_PID/cmdline" 2>/dev/null)
   fi
+  case "$OLD_CMD" in
+    *"/mnt/us/dash-loop.sh"*) kill "$OLD_PID" 2>/dev/null || true; sleep 1 ;;
+  esac
 fi
 echo $$ > "$PIDFILE"
 
@@ -47,6 +72,10 @@ cleanup() {
   lipc-set-prop com.lab126.pillow disableEnablePillow enable >/dev/null 2>&1 || true
   /sbin/start statusbar >/dev/null 2>&1 || true
   rm -f "$PIDFILE" "$TMP"
+  if [ "$(cat "$LOCKDIR/pid" 2>/dev/null)" = "$$" ]; then
+    rm -f "$LOCKDIR/pid"
+    rmdir "$LOCKDIR" 2>/dev/null || true
+  fi
 }
 trap cleanup EXIT INT TERM
 
