@@ -13,6 +13,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 WIDTH, HEIGHT = 1072, 1448
 SCALE = 2
+MARGIN = 40
 BLACK, DARK, MID, LIGHT, PALE, WHITE = 12, 48, 110, 190, 232, 255
 _FONT_CANDIDATES = [
     (Path(r"C:\Windows\Fonts\arial.ttf"), Path(r"C:\Windows\Fonts\arialbd.ttf")),
@@ -68,10 +69,25 @@ def _window(codex, names):
     return {}
 
 
+def _format_credit_balance(value):
+    try:
+        amount = float(value)
+        if amount.is_integer():
+            return str(int(amount))
+        return f"{amount:.2f}".rstrip("0").rstrip(".")
+    except (TypeError, ValueError):
+        return str(value)
+
+
 def normalize_usage(data):
     usage = data.get("usage", {})
     if "weekly_percent" in usage:
-        return usage
+        result = dict(usage)
+        codex = data.get("codex") or data.get("codex_usage") or data.get("codexUsage") or {}
+        credits = codex.get("credits") or {} if isinstance(codex, dict) else {}
+        if isinstance(credits, dict) and credits.get("balance") is not None:
+            result["credit_balance"] = _format_credit_balance(credits["balance"])
+        return result
     codex = data.get("codex") or data.get("codex_usage") or data.get("codexUsage") or {}
     if not isinstance(codex, dict):
         return {}
@@ -92,7 +108,7 @@ def normalize_usage(data):
         elapsed = max(0, min(100, round(elapsed)))
     else:
         elapsed = 0
-    return {
+    result = {
         "weekly_percent": round(weekly_pct),
         "weekly_time_elapsed_percent": elapsed,
         "weekly_reset": formatted_reset(seven),
@@ -101,6 +117,10 @@ def normalize_usage(data):
         "seven_day_percent": round(weekly_pct),
         "seven_day_reset": formatted_reset(seven),
     }
+    credits = codex.get("credits") or {}
+    if isinstance(credits, dict) and credits.get("balance") is not None:
+        result["credit_balance"] = _format_credit_balance(credits["balance"])
+    return result
 
 
 def render(data, output):
@@ -118,31 +138,35 @@ def render(data, output):
     elapsed = max(0, min(100, int(usage.get("weekly_time_elapsed_percent", 0))))
 
     # Weekly summary: headline, date, quota, thick usage bar, elapsed-time marker.
-    text(d, (96, 76), "TUẦN NÀY", 38, True)
-    weekday, _, date = today_label.partition(" · ")
-    text(d, (WIDTH//2, 80), weekday, 22, False, DARK, anchor="ma")
-    text(d, (WIDTH//2, 111), date or weekday, 21, False, DARK, anchor="ma")
-    text(d, (96, 118), f"{weekly}%", 118, True)
-    text(d, (WIDTH-470, 82), "HẠN MỨC ĐÃ DÙNG", 27, True)
-    text(d, (WIDTH-470, 132), f"Còn {100-weekly}%", 38, True)
-    text(d, (WIDTH-470, 178), f"Đặt lại {usage.get('weekly_reset', '—')}", 23, False, DARK)
-    bar(d, 96, 242, WIDTH-192, 38, weekly)
-    text(d, (96, 300), "ĐÃ TRÔI THỜI GIAN TRONG TUẦN", 21, True, DARK)
-    d.rectangle((96*SCALE, 336*SCALE, (WIDTH-96)*SCALE, 350*SCALE), fill=PALE)
-    elapsed_x = 96 + round((WIDTH-192) * elapsed / 100)
-    d.rectangle((96*SCALE, 336*SCALE, elapsed_x*SCALE, 350*SCALE), fill=MID)
+    text(d, (MARGIN, 76), "TUẦN NÀY", 38, True)
+    text(d, (MARGIN, 118), f"{weekly}%", 118, True)
+    quota_x = WIDTH - 644
+    text(d, (quota_x, 82), "HẠN MỨC ĐÃ DÙNG", 27, True)
+    text(d, (quota_x, 132), f"Còn {100-weekly}%", 38, True)
+    text(d, (quota_x, 178), f"Đặt lại {usage.get('weekly_reset', '—')}", 23, False, DARK)
+    credit_balance = usage.get("credit_balance")
+    if credit_balance is not None:
+        credit_x = WIDTH - MARGIN - 200
+        d.rectangle((credit_x*SCALE, 66*SCALE, (WIDTH-MARGIN)*SCALE, 136*SCALE), fill=250)
+        text(d, (credit_x+12, 78), f"Còn {credit_balance} credit", 21, True)
+        text(d, (credit_x+12, 111), "Số dư hiện tại", 18, False, DARK)
+    bar(d, MARGIN, 242, WIDTH-2*MARGIN, 38, weekly)
+    text(d, (MARGIN, 300), "ĐÃ TRÔI THỜI GIAN TRONG TUẦN", 21, True, DARK)
+    d.rectangle((MARGIN*SCALE, 336*SCALE, (WIDTH-MARGIN)*SCALE, 350*SCALE), fill=PALE)
+    elapsed_x = MARGIN + round((WIDTH-2*MARGIN) * elapsed / 100)
+    d.rectangle((MARGIN*SCALE, 336*SCALE, elapsed_x*SCALE, 350*SCALE), fill=MID)
     d.polygon([(elapsed_x*SCALE, 353*SCALE), ((elapsed_x-9)*SCALE, 368*SCALE), ((elapsed_x+9)*SCALE, 368*SCALE)], fill=BLACK)
-    text(d, (96, 378), "0%", 18, False, DARK)
-    text(d, (WIDTH-96, 378), f"{elapsed}% thời gian đã trôi", 21, True, BLACK, anchor="ra")
-    rule(d, (60, 465, WIDTH-60, 465), LIGHT, 1)
+    text(d, (MARGIN, 378), "0%", 18, False, DARK)
+    text(d, (WIDTH-MARGIN, 378), f"{elapsed}% thời gian đã trôi", 21, True, BLACK, anchor="ra")
+    rule(d, (MARGIN, 465, WIDTH-MARGIN, 465), LIGHT, 1)
 
     # Two compact quota cards.
     gap = 24
-    card_w = (WIDTH-120-gap)//2
+    card_w = (WIDTH-2*MARGIN-gap)//2
     y1, y2 = 490, 690
     cards = [
-        (60, "PHIÊN 5 GIỜ", usage.get("session_5h_percent", 0), usage.get("session_5h_reset", "—")),
-        (60+card_w+gap, "TUẦN 7 NGÀY", usage.get("seven_day_percent", 0), usage.get("seven_day_reset", "—")),
+        (MARGIN, "PHIÊN 5 GIỜ", usage.get("session_5h_percent", 0), usage.get("session_5h_reset", "—")),
+        (MARGIN+card_w+gap, "TUẦN 7 NGÀY", usage.get("seven_day_percent", 0), usage.get("seven_day_reset", "—")),
     ]
     for x, title, raw_pct, reset in cards:
         pct = max(0, min(100, int(raw_pct)))
@@ -154,50 +178,48 @@ def render(data, output):
     # Task panel shows the two overdue items first; the heading retains total open count.
     tasks_top, tasks_bottom = 718, 962
     overdue = sum(1 for task in tasks if task.get("overdue"))
-    text(d, (92, tasks_top+23), "VIỆC CẦN LÀM", 31, True)
+    text(d, (MARGIN+12, tasks_top+23), "VIỆC CẦN LÀM", 31, True)
     count_label = f"{len(tasks)} việc" + (f" · {overdue} quá hạn" if overdue else "")
-    text(d, (WIDTH-92, tasks_top+28), count_label, 21, False, DARK, anchor="ra")
-    rule(d, (92, tasks_top+63, WIDTH-92, tasks_top+63), BLACK, 2)
+    text(d, (WIDTH-MARGIN-12, tasks_top+28), count_label, 21, False, DARK, anchor="ra")
+    rule(d, (MARGIN+12, tasks_top+63, WIDTH-MARGIN-12, tasks_top+63), BLACK, 2)
     task_y = tasks_top + 73
     for task in tasks[:2]:
-        box = (96, task_y+12, 120, task_y+36)
+        box = (MARGIN+12, task_y+12, MARGIN+36, task_y+36)
         d.rectangle(tuple(v*SCALE for v in box), outline=BLACK, width=2*SCALE,
                     fill=BLACK if task.get("completed") else WHITE)
-        task_title = text_fit(d, task.get("title", ""), WIDTH-365 if task.get("overdue") else WIDTH-250, 22)
-        text(d, (142, task_y+7), task_title, 22)
+        task_title = text_fit(d, task.get("title", ""), WIDTH-300 if task.get("overdue") else WIDTH-150, 22)
+        text(d, (MARGIN+58, task_y+7), task_title, 22)
         if task.get("overdue"):
-            tag_x = WIDTH-245
-            text(d, (WIDTH-170, task_y+8), "QUÁ HẠN", 16, True, BLACK, anchor="ma")
-        rule(d, (92, task_y+51, WIDTH-92, task_y+51), LIGHT, 1)
+            text(d, (WIDTH-MARGIN-75, task_y+8), "QUÁ HẠN", 16, True, BLACK, anchor="ma")
+        rule(d, (MARGIN+12, task_y+51, WIDTH-MARGIN-12, task_y+51), LIGHT, 1)
         task_y += 63
-    rule(d, (60, tasks_bottom, WIDTH-60, tasks_bottom), LIGHT, 1)
+    rule(d, (MARGIN, tasks_bottom, WIDTH-MARGIN, tasks_bottom), LIGHT, 1)
 
     # Calendar below tasks; tomorrow is a quiet secondary strip at the bottom.
-    text(d, (78, 1002), "LỊCH HÔM NAY", 30, True)
-    text(d, (WIDTH-78, 1008), calendar_today_label, 21, True, DARK, anchor="ra")
-    rule(d, (78, 1045, WIDTH-78, 1045), BLACK, 2)
+    text(d, (MARGIN+12, 1002), "LỊCH HÔM NAY", 30, True)
+    text(d, (WIDTH-MARGIN-12, 1008), calendar_today_label, 21, True, DARK, anchor="ra")
+    rule(d, (MARGIN+12, 1045, WIDTH-MARGIN-12, 1045), BLACK, 2)
     if today:
         row_y = 1070
         for event in today[:3]:
-            text(d, (82, row_y), event.get("time", ""), 25, True)
-            text(d, (200, row_y), text_fit(d, event.get("title", ""), WIDTH-330, 25), 25)
-            rule(d, (78, row_y+43, WIDTH-78, row_y+43), LIGHT, 1)
+            text(d, (MARGIN+12, row_y), event.get("time", ""), 25, True)
+            text(d, (MARGIN+132, row_y), text_fit(d, event.get("title", ""), WIDTH-220, 25), 25)
+            rule(d, (MARGIN+12, row_y+43, WIDTH-MARGIN-12, row_y+43), LIGHT, 1)
             row_y += 61
     else:
-        text(d, (82, 1072), "Không có sự kiện nào.", 24, False, MID)
+        text(d, (MARGIN+12, 1072), "Không có sự kiện nào.", 24, False, MID)
 
-    text(d, (78, 1280), f"NGÀY MAI · {tomorrow_label.upper()}", 25, True, MID)
-    rule(d, (78, 1322, WIDTH-78, 1322), MID, 2)
+    text(d, (MARGIN+12, 1280), f"NGÀY MAI · {tomorrow_label.upper()}", 25, True, MID)
+    rule(d, (MARGIN+12, 1322, WIDTH-MARGIN-12, 1322), MID, 2)
     if tomorrow:
         row_y = 1340
         for event in tomorrow[:2]:
-            text(d, (82, row_y), event.get("time", ""), 23, True, MID)
-            text(d, (200, row_y), text_fit(d, event.get("title", ""), WIDTH-330, 23), 23, False, MID)
+            text(d, (MARGIN+12, row_y), event.get("time", ""), 23, True, MID)
+            text(d, (MARGIN+132, row_y), text_fit(d, event.get("title", ""), WIDTH-220, 23), 23, False, MID)
             row_y += 50
     else:
-        text(d, (82, 1340), "Chưa có lịch.", 24, False, MID)
+        text(d, (MARGIN+12, 1340), "Chưa có lịch.", 24, False, MID)
 
-    text(d, (WIDTH-66, HEIGHT-40), f"CODEX KINGCARAUTO · {WIDTH} × {HEIGHT}", 18, False, MID, anchor="ra")
     image.resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS).save(output, format="PNG", optimize=True)
 
 
@@ -228,4 +250,5 @@ if __name__ == "__main__":
     output_path.parent.mkdir(parents=True, exist_ok=True)
     render(data, output_path)
     print(output_path.resolve())
+
 
