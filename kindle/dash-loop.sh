@@ -73,7 +73,7 @@ show_battery_percent() {
   LEVEL="$1"
   [ -n "$LEVEL" ] || return 0
   if [ -x "$FBINK" ]; then
-    "$FBINK" -x -4 -y 0 "${LEVEL}%" >/dev/null 2>&1 || true
+    "$FBINK" -S 5 -x -4 -y 0 "${LEVEL}%" >/dev/null 2>&1 || true
   fi
 }
 
