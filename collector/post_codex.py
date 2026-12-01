@@ -323,7 +323,10 @@ def main() -> None:
     try:
         codex = collect_live_usage()
     except (OSError, RuntimeError, TimeoutError, ValueError) as exc:
-        print("Live Codex usage read unavailable; trying local rollout snapshot:", str(exc), file=sys.stderr)
+        # Keep exception strings out of logs because URL-related errors can
+        # contain the Apps Script token query parameter.
+        print("Live Codex usage read unavailable; trying local rollout snapshot (" +
+              type(exc).__name__ + ")", file=sys.stderr)
         codex = None
     codex = codex or collect_codex_usage()
     if codex is None:
@@ -336,5 +339,6 @@ if __name__ == "__main__":
     try:
         main()
     except (KeyError, OSError, ValueError, urllib.error.URLError, RuntimeError) as exc:
-        print("Codex collector error:", str(exc), file=sys.stderr)
+        print("Codex collector error (" + type(exc).__name__ + ")", file=sys.stderr)
         sys.exit(1)
+
