@@ -45,7 +45,7 @@ $nightTrigger = @"
 $epdRunner = Join-Path $PSScriptRoot 'runner.py'
 $epdXml = New-TaskXml 'Codex EPD Dashboard' `
   'Fetch the private Codex dashboard and update NRF_EPD_BB57 over BLE in a hidden background process.' `
-  $pythonw ('"' + $epdRunner + '"') $nightTrigger 5
+  $pythonw ('"' + $epdRunner + '"') $nightTrigger 12
 Register-ScheduledTask -TaskName 'Codex EPD Dashboard' -Xml $epdXml -Force | Out-Null
 
 $collectorStart = $now.AddMinutes(1).ToString("yyyy-MM-dd'T'HH:mm:ss")
