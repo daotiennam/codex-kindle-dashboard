@@ -5,6 +5,7 @@ import asyncio
 import json
 import logging
 import os
+import time
 import urllib.parse
 import urllib.request
 from logging.handlers import RotatingFileHandler
@@ -58,7 +59,16 @@ def main() -> None:
         render(payload, image_path)
         logger.info("Rendered current dashboard image at %s", image_path)
         if not args.no_send:
-            asyncio.run(EpdSender(logger).send(image_path))
+            for attempt in range(1, 4):
+                try:
+                    asyncio.run(EpdSender(logger).send(image_path))
+                    break
+                except Exception as exc:
+                    logger.warning("BLE refresh attempt %d/3 failed (%s)",
+                                   attempt, type(exc).__name__)
+                    if attempt == 3:
+                        raise
+                    time.sleep(attempt * 12)
     except Exception as exc:
         # Do not log exception text: URL errors may include the query token.
         logger.error("Dashboard refresh failed (%s)", type(exc).__name__)
