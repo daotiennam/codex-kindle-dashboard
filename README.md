@@ -1,47 +1,68 @@
-# Codex KingCarAuto — Kindle Dashboard
+# Codex KingCarAuto — NRF EPD Dashboard
 
-Automatic flow: Windows Codex usage collector → Google Apps Script → GitHub Actions → GitHub Pages → Kindle.
+The dashboard now targets the connected NRF_EPD_BB57 7.5-inch, 800×480, black/white/red panel. The old Kindle workflow is not used by the EPD sender.
 
-## Deployed services
+## Data flow
 
-- Public repository: https://github.com/daotiennam/codex-kindle-dashboard
-- Google Apps Script project: **Codex KingCarAuto - Kindle Bridge**
-- Apps Script Web App URL: `https://script.google.com/macros/s/AKfycbwJkP0qOVfJC-77t3CQT0dMA5t6OuoK-gjpiLU7ssTfj4_ZL_Irlmnx7V-bXK6b866R/exec`
-- GitHub Actions secrets are configured for the Apps Script URL, read token, and secret Pages path. Values are not committed.
-- Pages is built by [.github/workflows/dashboard.yml](.github/workflows/dashboard.yml).
+1. A hidden Windows task reads Codex usage limits and POSTs them to Google Apps Script every 10 minutes. It reads rate-limit data only; it does not upload prompts or conversation text.
+2. Apps Script stores the original request and parsed Codex snapshot in Script Properties. `doGet` returns the current Codex limits, today's and tomorrow's calendar, and unfinished Google Tasks. Reads and writes require `?token=`.
+3. The hidden Windows dashboard task fetches that JSON, renders the 800×480 tri-color PNG, then sends both EPD color planes to NRF_EPD_BB57 over BLE with checksummed blocks and a confirmed refresh.
+4. GitHub Actions also renders the same image and publishes it under the secret Pages path for browser preview/fallback. The board itself receives automatic updates locally over BLE.
 
-The Apps Script runs as its owner and requires `?token=` for every read. `doPost` saves both the raw Codex usage body and the parsed data. `doGet` returns Calendar events today and tomorrow, unfinished Google Tasks, and Codex usage.
+The image keeps the approved layout: KingCarAuto wordmark, week remaining as the dark-bar fill, 5-hour and 7-day remaining quotas, open tasks, today's calendar, and tomorrow's calendar. It uses only black, white, and red. It omits credit, device status icons, and sample personal data.
 
-## Windows collector
+## Local Windows setup
 
-The Task Scheduler task **Codex Kindle Usage Bridge** posts Codex telemetry every 10 minutes. The collector reads only `token_count` rate-limit events from `~/.codex/sessions` and `~/.codex/archived_sessions`; it does not use the Kindle Dashboard app, read Codex login credentials, or send conversation text. The Apps Script ingest token is stored in a Windows DPAPI-protected file under `%LOCALAPPDATA%\CodexKindle`, outside this repository.
+Install the packages once:
 
-Codex writes fresh rate-limit data when it emits a `token_count` event. Until then, the dashboard retains the last snapshot. Keep the Windows machine on so the scheduled collector can post new events.
+```powershell
+python -m pip install -r epd/requirements.txt
+```
 
-## Dashboard renderer and GitHub Pages
+Register both hidden tasks from an elevated or ordinary PowerShell for the same Windows account that owns the existing DPAPI bridge credential:
 
-[render.py](render.py) fetches the private Apps Script JSON, renders a grayscale dashboard, and writes `dash.png`. The actual connected Kindle reports a 1072 × 1448 framebuffer, so that is the published image size.
+```powershell
+.\epd\setup-tasks.ps1 -PythonExe 'C:\path\to\python.exe'
+```
 
-Repository secrets already configured:
+The setup script registers:
+
+- **Codex EPD Dashboard** — 08:00–23:45 every 15 minutes; 00:00 and 04:00, Vietnam local time.
+- **Codex Dashboard Usage Collector** — every 10 minutes.
+
+Both run as hidden `pythonw.exe` actions. The PC must remain powered on, the Windows account must stay signed in, Bluetooth must be enabled, and the EPD device must remain discoverable. The display can retain its current image while the computer is asleep, but it cannot receive a new image then. Logs are kept locally under `%LOCALAPPDATA%\CodexEPD`; URL errors are sanitized so the token is not written to the log.
+
+Run a one-time local preview without sending it:
+
+```powershell
+python -m epd.render_epd --input epd/sample-data.json --output dashboard-epd-demo.png
+```
+
+For a live update, run the scheduled dashboard task from Task Scheduler or launch `pythonw.exe epd/runner.py`. Do not put credentials in command history or repository files.
+
+## Google Apps Script
+
+The deployed Apps Script is the existing **Codex KingCarAuto - Kindle Bridge** project. Its current Web App URL remains unchanged. Version 2 accepts the existing read token and the locally protected ingest token for reads; both still require `?token=`. Project Properties keep `INGEST_TOKEN` and `READ_TOKEN` out of source control.
+
+If updating the deployment later, use **Deploy → Manage deployments → Edit → Version: New version → Deploy** to keep the current Web App URL. The existing deployed endpoint is already authorized for the connected Google account's Calendar and Tasks data.
+
+## GitHub Pages secrets and schedule
+
+The public repo is `daotiennam/codex-kindle-dashboard`. Required repository secrets:
 
 - `GAS_WEBAPP_URL`
 - `GAS_READ_TOKEN`
-- `PAGES_SECRET_PATH`
+- `PAGES_SECRET_PATH` (one unguessable path segment)
 
-Do not add secret values to code or commits. The Pages image URL includes an unlisted path; anyone who learns it can open the dashboard image. The image contains calendar and task details, so keep the path private.
+Never commit these values. The dashboard PNG includes task/calendar information; anyone who learns the unlisted Pages path can view it. The Actions schedule is in UTC: `*/15 1-16 * * *` means 08:00–23:45 Vietnam time every 15 minutes, and `0 17,21 * * *` means 00:00 and 04:00. GitHub may delay scheduled runs; local BLE updates do not depend on GitHub Actions.
 
-The workflow runs in UTC. `*/15 1-16 * * *` is 08:00–23:45 Vietnam time every 15 minutes; `0 17,21 * * *` is 00:00 and 04:00 Vietnam time. GitHub may delay scheduled runs or pause them for an inactive public repository.
+## Device and protocol
 
-## Kindle
+The connected board reports UC8179, 7.5-inch 800×480 tri-color, firmware byte `0x68`, and APP `v2.1.0`. `epd/ble_send.py` follows the connected web controller's matching BLE UUIDs, CRC variant, active-low plane polarity, and confirmed-refresh commands. No firmware update, reset, or device data erase is part of this workflow.
 
-The connected device is jailbroken, on firmware 5.18.1.1.1, and reports a Paperwhite 4 framebuffer at 1072 × 1448. The Upstart job in [kindle/kindle-dashboard.conf](kindle/kindle-dashboard.conf) runs [kindle/dash-autostart.sh](kindle/dash-autostart.sh) in the foreground and respawns it if the dashboard loop exits. [kindle/dash-loop.sh](kindle/dash-loop.sh) shows the cached image immediately at startup, keeps Wi-Fi enabled, and refreshes the Pages PNG every 15 minutes using FBInk (or eips fallback). Kindle clock/Wi-Fi chrome is hidden over the dashboard; the live battery percentage is read from `com.lab126.powerd battLevel` and drawn at the top right. Cleanup restores the normal Kindle status bar and leaves Wi-Fi enabled. Codex shows only the shared 5-hour and 7-day limits. The secret Pages URL is stored only in the device's private `/mnt/us/dash-autostart.env`, not in this repository.
+Useful upstream references:
 
-The loop reasserts the screen-saver veto and keeps the native status bar hidden every 2 seconds while active, keeps Wi-Fi on between checks, and logs low battery warnings. Kindle firmware may treat a single `preventScreenSaver=1` write as a one-shot veto.
-
-To update Apps Script without changing its URL: **Deploy → Manage deployments → Edit → Version: New version → Deploy**.
-
-Google Tasks REST reference: https://developers.google.com/workspace/tasks/reference/rest?hl=vi
-
-
-
+- [nRF EPD BLE protocol notes](https://github.com/YCD12/nRF_EPD/blob/main/docs/ble-protocol.md)
+- [nRF EPD project](https://github.com/YCD12/nRF_EPD)
+- [Google Tasks REST API](https://developers.google.com/workspace/tasks/reference/rest?hl=vi)
 
