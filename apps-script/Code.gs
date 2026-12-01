@@ -1,5 +1,5 @@
 /**
- * Codex Kindle dashboard data bridge.
+ * Codex KingCarAuto EPD dashboard data bridge.
  * Set INGEST_TOKEN and READ_TOKEN in Project Settings > Script properties.
  * Enable the Advanced Google service "Tasks API" and its Cloud API.
  */
@@ -22,14 +22,21 @@ function doPost(e) {
 function doGet(e) {
   const props = PropertiesService.getScriptProperties();
   const token = e && e.parameter && e.parameter.token;
-  if (!props.getProperty('READ_TOKEN') || token !== props.getProperty('READ_TOKEN'))
+  // GitHub Actions uses READ_TOKEN. The local NRF EPD sender uses the
+  // existing DPAPI-protected INGEST_TOKEN so no second token must be copied
+  // onto this PC. Both read paths still require a secret query token.
+  const readToken = props.getProperty('READ_TOKEN');
+  const ingestToken = props.getProperty('INGEST_TOKEN');
+  if ((!readToken || token !== readToken) && (!ingestToken || token !== ingestToken))
     return json_({ok:false, error:'unauthorized'});
   const now = new Date();
-  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const tz = 'Asia/Ho_Chi_Minh';
+  const localParts = Utilities.formatDate(now, tz, 'yyyy-MM-dd').split('-');
+  const start = new Date(Date.UTC(Number(localParts[0]), Number(localParts[1])-1,
+                                  Number(localParts[2])) - 7*60*60*1000);
   const tomorrow = new Date(start.getTime() + 24*60*60*1000);
   const afterTomorrow = new Date(tomorrow.getTime() + 24*60*60*1000);
   const calendar = CalendarApp.getDefaultCalendar();
-  const tz = Session.getScriptTimeZone() || 'Asia/Ho_Chi_Minh';
   const payload = {
     ok:true, updated_at:new Date().toISOString(), timezone:tz,
     today_label:weekdayVi_(start)+' · '+Utilities.formatDate(start,tz,'dd/MM/yyyy'),
