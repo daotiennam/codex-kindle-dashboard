@@ -231,9 +231,9 @@ def render(data, output):
     if not tasks:
         section_text(d, (left+6, task_y), "Không có việc đang mở.", 27, False, MID)
     for task in tasks[:4]:
-        title = section_text_fit(d, task.get("title", ""), WIDTH-72, 25)
+        title = section_text_fit(d, task.get("title", ""), WIDTH-72, 22)
         section_text(d, (left+4, task_y-2), "□", 31, False, BLACK)
-        section_text(d, (left+52, task_y), title, 25)
+        section_text(d, (left+52, task_y), title, 22)
         if task.get("overdue"):
             section_text(d, (right-4, task_y), "QUÁ HẠN", 17, True, BLACK, anchor="ra")
         rule(d, (left+4, task_y+48, right-4, task_y+48), LIGHT, 1)
