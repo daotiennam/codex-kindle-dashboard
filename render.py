@@ -74,6 +74,23 @@ def section_text_fit(draw, value, max_width, size, bold=False):
     return text_fit(draw, value, max_width, larger_size, bold)
 
 
+def wrap_section_text(draw, value, max_width, size, bold=False):
+    """Wrap enlarged body text without dropping the end of a task title."""
+    larger_size = round((size + 4) * 1.2) - 4
+    f = font(larger_size, bold)
+    lines, current = [], ""
+    for word in str(value).split():
+        candidate = f"{current} {word}".strip()
+        if current and draw.textlength(candidate, font=f) > max_width * SCALE:
+            lines.append(current)
+            current = word
+        else:
+            current = candidate
+    if current:
+        lines.append(current)
+    return lines or [""]
+
+
 def brand_logo(draw, y, max_width):
     """Draw a proportional, centered wordmark below the Kindle status icons."""
     size = 85
@@ -170,9 +187,14 @@ def account_credit(data):
         for key in ("credit", "credits", "credit_balance", "creditBalance"):
             value = source.get(key)
             if isinstance(value, dict):
+                if value.get("unlimited"):
+                    return "∞"
                 value = value.get("balance", value.get("remaining"))
             if isinstance(value, (int, float, str)) and str(value).strip():
-                return str(value).strip()
+                try:
+                    return str(int(float(value) + 0.5))
+                except (TypeError, ValueError, OverflowError):
+                    return str(value).strip()
     return None
 
 
@@ -200,7 +222,7 @@ def render(data, output):
 
     # Quotas follow the supplied two-row composition; remaining means quota left.
     text(d, (left, 76), "PHIÊN 5 GIỜ", 37, True)
-    text(d, (right, 76), f"CÒN {five_left}%", 37, True, DARK, anchor="ra")
+    text(d, (right-180, 76), f"CÒN {five_left}%", 37, True, DARK, anchor="ra")
     bar(d, left, 126, right - left, 26, five_left)
     text(d, (left, 186), f"Đặt lại: {five_reset}", 27, False, DARK)
 
@@ -226,20 +248,28 @@ def render(data, output):
     count = f"{len(tasks)} việc" + (f" · {overdue} quá hạn" if overdue else "")
     section_text(d, (left+4, 450), "VIỆC CẦN LÀM", 34, True)
     section_text(d, (right-4, 456), count, 22, False, DARK, anchor="ra")
-    rule(d, (left+4, 494, right-4, 494), BLACK, 2)
+    rule(d, (left+4, 497, right-4, 497), BLACK, 2)
     task_y = 518
     if not tasks:
         section_text(d, (left+6, task_y), "Không có việc đang mở.", 27, False, MID)
     for task in tasks[:4]:
-        title = section_text_fit(d, task.get("title", ""), WIDTH-72, 22)
-        section_text(d, (left+4, task_y-2), "□", 31, False, BLACK)
-        section_text(d, (left+52, task_y), title, 22)
+        title_lines = wrap_section_text(d, task.get("title", ""), right-left-64, 27)
+        row_height = max(68, len(title_lines) * 44 + 24)
+        checkbox_size = 30
+        checkbox_x = left + 8
+        checkbox_y = task_y + (row_height-checkbox_size)//2
+        d.rectangle((checkbox_x*SCALE, checkbox_y*SCALE,
+                     (checkbox_x+checkbox_size)*SCALE, (checkbox_y+checkbox_size)*SCALE),
+                    outline=BLACK, width=2*SCALE)
+        for line_number, title_line in enumerate(title_lines):
+            section_text(d, (left+52, task_y+line_number*44), title_line, 27)
         if task.get("overdue"):
             section_text(d, (right-4, task_y), "QUÁ HẠN", 17, True, BLACK, anchor="ra")
-        rule(d, (left+4, task_y+48, right-4, task_y+48), LIGHT, 1)
-        task_y += 68
+        rule(d, (left+4, task_y+row_height-14, right-4, task_y+row_height-14), LIGHT, 1)
+        task_y += row_height
 
-    rule(d, (0, 692, WIDTH, 692), LIGHT, 2)
+    tasks_divider_y = max(692, task_y+22)
+    rule(d, (0, tasks_divider_y, WIDTH, tasks_divider_y), LIGHT, 2)
     section_text(d, (left+6, 850), "LỊCH HÔM NAY", 34, True)
     section_text(d, (right-4, 858), today_label, 23, True, DARK, anchor="ra")
     rule(d, (left+6, 896, right-4, 896), BLACK, 2)
