@@ -97,6 +97,17 @@ fi
 
 while [ ! -f "$STOP" ]; do
   BATTERY=$(battery_level)
+  # Restore the last known dashboard before any Wi-Fi wait or HTTP request.
+  # If Home/Library covered the framebuffer, this brings the board back even
+  # when the network is down or the server returns identical image bytes.
+  if [ -s "$IMG" ]; then
+    if display_image; then
+      log "cached dashboard frame restored below native status bar; battery=${BATTERY}%"
+    else
+      log "cached dashboard is available but FBInk display failed"
+    fi
+  fi
+
   if [ "$BATTERY" -le "$CRITICAL_BATTERY" ]; then
     log "CRITICAL BATTERY ${BATTERY}%; pausing network and dashboard refresh"
   elif wifi_on; then
@@ -106,18 +117,18 @@ while [ ! -f "$STOP" ]; do
     if curl -fLsS -H 'Cache-Control: no-cache' --connect-timeout 20 --max-time 90 "$REQUEST_URL" -o "$TMP" 2>/dev/null && [ -s "$TMP" ]; then
       if cmp -s "$TMP" "$IMG"; then
         rm -f "$TMP"
-        log "dashboard image unchanged; skipped e-ink refresh (battery=${BATTERY}%)"
+        log "dashboard data unchanged; kept cached frame (battery=${BATTERY}%)"
       else
         mv "$TMP" "$IMG"
-        if display_image; then log "dashboard image refreshed; battery=${BATTERY}%";
-        else log "dashboard image downloaded but FBInk display failed"; fi
+        if display_image; then log "new dashboard image displayed; battery=${BATTERY}%";
+        else log "new dashboard image downloaded but FBInk display failed"; fi
       fi
     else
       rm -f "$TMP"
-      log "image download failed; will retry in ${FETCH_INTERVAL}s"
+      log "image download failed; kept cached frame, retrying in ${FETCH_INTERVAL}s"
     fi
   else
-    log "Wi-Fi did not connect; will retry in ${FETCH_INTERVAL}s"
+    log "Wi-Fi did not connect; kept cached frame, retrying in ${FETCH_INTERVAL}s"
   fi
 
   REMAINING="$FETCH_INTERVAL"
@@ -132,5 +143,4 @@ while [ ! -f "$STOP" ]; do
 done
 
 log "stop requested"
-
 

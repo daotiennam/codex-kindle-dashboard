@@ -25,7 +25,7 @@ The public repository is `daotiennam/codex-kindle-dashboard`. Configure these re
 
 Never commit secrets. The dashboard contains personal tasks and calendar data, so treat the unlisted Pages path as private.
 
-The schedule uses UTC: `3-58/5 * * * *` means every 5 minutes all day in Vietnam time, offset from :00 to reduce queue delays. GitHub Actions supports a minimum five-minute interval and may delay scheduled runs, so the newest data appears after the corresponding Pages deployment completes.
+The schedule uses UTC: `*/5 * * * *` means every 5 minutes all day in Vietnam time, offset from :00 to reduce queue delays. GitHub Actions supports a minimum five-minute interval and may delay scheduled runs, so the newest data appears after the corresponding Pages deployment completes.
 
 ## Kindle startup
 
@@ -38,4 +38,3 @@ The loop is designed for a Kindle that stays awake with Wi-Fi enabled. The dashb
 The deployed project is **Codex KingCarAuto - Kindle Bridge**. To update it while keeping the Web App URL, use **Deploy → Manage deployments → Edit → Version: New version → Deploy**. Keep `INGEST_TOKEN` and `READ_TOKEN` in Script Properties, never in this repository.
 
 The `epd/` directory contains an experimental NRF_EPD implementation and is not used by the Kindle workflow. Do not run its setup script for this Kindle dashboard.
-
