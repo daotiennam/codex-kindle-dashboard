@@ -24,9 +24,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - name: Check Kindle shell scripts
         run: sh -n kindle/dash-loop.sh kindle/dash-autostart.sh kindle/Install-CodexDashboard.sh kindle/Disable-CodexDashboard.sh
-      - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
