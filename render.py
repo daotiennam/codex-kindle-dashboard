@@ -295,6 +295,6 @@ if __name__ == "__main__":
         data = json.loads(data_path.read_text(encoding="utf-8-sig"))
     output_path.parent.mkdir(parents=True, exist_ok=True)
     render(data, output_path)
-    print(output_path.resolve())
+    print("Live dashboard rendered successfully." if args.url else output_path.resolve())
 
 
