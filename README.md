@@ -4,11 +4,11 @@ This project targets the jailbroken Kindle Paperwhite (10th generation, 1072×14
 
 ## How the screen stays current
 
-The Kindle cannot run a live web widget on its e-ink screen. Codex usage is collected from the signed-in Codex account every 5 minutes, GitHub Actions builds a fresh Kindle-sized screen every 5 minutes during the day (and at 00:00 and 04:00 Vietnam time overnight), and the Kindle checks the private Pages URL every 5 minutes. The dashboard begins below the native Kindle status bar, so the device clock, Wi-Fi, and battery remain visible. The loop skips e-ink refreshes when the downloaded image is unchanged; scheduled runs can be delayed by GitHub.
+The Kindle cannot run a live web widget on its e-ink screen. Codex usage is collected from the signed-in Codex account every 5 minutes, GitHub Actions builds a fresh Kindle-sized screen every 5 minutes all day, and the Kindle checks the private Pages URL every 5 minutes. The dashboard begins below the native Kindle status bar, so the device clock, Wi-Fi, and battery remain visible. The loop skips e-ink refreshes when the downloaded image is unchanged; scheduled runs can be delayed by GitHub.
 
 Data flow:
 
-1. The Windows **Codex Dashboard Usage Collector** reads Codex rate limits only and sends them to the private Apps Script bridge every 5 minutes. It does not send prompts or conversation text.
+1. The Windows **Codex Dashboard Usage Collector** reads Codex rate limits and the signed-in account credit balance, then sends them to the private Apps Script bridge every 5 minutes. It does not send prompts or conversation text.
 2. Apps Script keeps the raw usage response and returns current Codex limits, today's and tomorrow's calendar, and unfinished Google Tasks. Reads and writes require `?token=`.
 3. GitHub Actions runs `render.py` to fetch the latest bridge JSON and render `1072×1448` for the Kindle, then deploys it to the unlisted Pages path.
 4. The Kindle Upstart job runs `kindle/dash-loop.sh`, fetches that URL with a cache-busting query every 5 minutes, and draws only below the native status bar. It keeps the Wi-Fi association available, reasserts the screen-awake setting once a minute, and avoids a display refresh when the downloaded PNG has not changed.
