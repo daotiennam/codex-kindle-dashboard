@@ -25,7 +25,7 @@ The public repository is `daotiennam/codex-kindle-dashboard`. Configure these re
 
 Never commit secrets. The dashboard contains personal tasks and calendar data, so treat the unlisted Pages path as private.
 
-The schedule uses UTC: `3-58/5 1-16 * * *` means 08:03–23:58 Vietnam time every 5 minutes, offset from :00 to reduce queue delays, and `0 17,21 * * *` means 00:00 and 04:00. GitHub Actions supports a minimum five-minute interval and may delay scheduled runs, so the newest data appears after the corresponding Pages deployment completes.
+The schedule uses UTC: `3-58/5 * * * *` means every 5 minutes all day in Vietnam time, offset from :00 to reduce queue delays. GitHub Actions supports a minimum five-minute interval and may delay scheduled runs, so the newest data appears after the corresponding Pages deployment completes.
 
 ## Kindle startup
 
