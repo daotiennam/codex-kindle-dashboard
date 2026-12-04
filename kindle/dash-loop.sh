@@ -154,7 +154,7 @@ take_over_framework() {
 lipc-set-prop com.lab126.powerd preventScreenSaver 1 >/dev/null 2>&1 || true
 lipc-set-prop com.lab126.wifid enable 1 >/dev/null 2>&1 || true
 wpa_cli -i wlan0 reassociate >/dev/null 2>&1 || true
-log "starting; dashboard remains awake, keeps Wi-Fi on, and refreshes every 15 minutes"
+log "starting; dashboard remains awake, keeps Wi-Fi on, and refreshes every minute"
 rm -f "$STOP"
 take_over_framework
 
@@ -196,7 +196,7 @@ while [ ! -f "$STOP" ]; do
     show_battery_warning "$BATTERY"
   fi
 
-  DELAY=900
+  DELAY=60
   log "Wi-Fi remains on; next image check in ${DELAY}s; refreshing the screen-saver veto every 2s"
   REMAINING="$DELAY"
   while [ "$REMAINING" -gt 0 ] && [ ! -f "$STOP" ]; do
