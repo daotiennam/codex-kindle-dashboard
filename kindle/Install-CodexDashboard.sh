@@ -13,6 +13,7 @@ cp "$BASE/dash-autostart.sh" /mnt/us/dash-autostart.sh || fail 'Could not instal
 mkdir -p /etc/upstart || fail 'Could not access Upstart job directory.'
 cp "$BASE/kindle-dashboard.conf" /etc/upstart/codex-dashboard.conf || fail 'Could not install Upstart job.'
 cp "$BASE/codex-dashboard.env" /mnt/us/dash-autostart.env || fail 'Could not install URL.'
+if [ -s "$BASE/dashboard-initial.png" ]; then cp "$BASE/dashboard-initial.png" /mnt/us/dash.png || fail 'Could not install initial dashboard image.'; fi
 chmod 755 /mnt/us/dash-loop.sh /mnt/us/dash-autostart.sh
 rm -f /mnt/us/dash-loop.stop /mnt/us/dash-autostart.disabled
 sync
