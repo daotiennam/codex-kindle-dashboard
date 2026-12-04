@@ -10,8 +10,8 @@ on:
       - '.github/workflows/dashboard.yml'
   workflow_dispatch:
   schedule:
-    # Vietnam UTC+7: 08:00–23:55 every 5 minutes; 00:00 and 04:00.
-    - cron: '*/5 1-16 * * *'
+    # Vietnam UTC+7: 08:03–23:58 every 5 minutes; offset from :00 to reduce queue delays.
+    - cron: '3-58/5 1-16 * * *'
     - cron: '0 17,21 * * *'
 permissions:
   contents: read
