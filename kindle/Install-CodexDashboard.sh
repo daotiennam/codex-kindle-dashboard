@@ -38,18 +38,7 @@ restore_root_ro
 if /sbin/initctl reload-configuration >> "$LOG" 2>&1; then
   say 'Upstart configuration reloaded.'
 else
-  say 'WARNING: Upstart did not reply to reload; the installed job will be read at boot.'
+  say 'Upstart did not reply to reload; the installed job will be read at boot.'
 fi
-if /sbin/initctl start codex-dashboard >> "$LOG" 2>&1; then
-  say 'Dashboard start requested through Upstart.'
-else
-  say 'WARNING: Upstart did not start the job; launching dashboard directly now.'
-  if command -v nohup >/dev/null 2>&1; then
-    nohup /bin/sh /mnt/us/dash-autostart.sh >> /mnt/us/dash-autostart.log 2>&1 </dev/null &
-  else
-    /bin/sh /mnt/us/dash-autostart.sh >> /mnt/us/dash-autostart.log 2>&1 </dev/null &
-  fi
-fi
-sleep 5
-pgrep -f '/mnt/us/dash-loop.sh' >/dev/null 2>&1 && say 'Dashboard loop running.' || fail 'Dashboard did not start; check codex-dashboard.log and dash-autostart.log.'
+say 'Dashboard takeover files installed. Restart Kindle once to activate the updated display job.'
 
