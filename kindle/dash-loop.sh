@@ -9,10 +9,12 @@ LOG=/mnt/us/codex-dashboard.log
 STOP=/mnt/us/dash-loop.stop
 PIDFILE=/mnt/us/dash-loop.pid
 LOCKDIR=/mnt/us/dash-loop.lock
-FBINK=/usr/bin/fbink
+FBINK=/mnt/us/libkh/bin/fbink
+FBINK_FALLBACK=/usr/bin/fbink
 EIPS=/usr/sbin/eips
 LOW_BATTERY=15
 CRITICAL_BATTERY=5
+FRAMEWORK_STOPPED=0
 
 log() { echo "[codex-dashboard] $(date '+%Y-%m-%d %H:%M:%S') $*" >> "$LOG"; }
 
@@ -77,6 +79,10 @@ cleanup() {
   lipc-set-prop com.lab126.wifid enable 1 >/dev/null 2>&1 || true
   wpa_cli -i wlan0 reassociate >/dev/null 2>&1 || true
   lipc-set-prop com.lab126.pillow disableEnablePillow enable >/dev/null 2>&1 || true
+  if [ "$FRAMEWORK_STOPPED" = 1 ] && [ -f "$STOP" ]; then
+    /sbin/start framework >> "$LOG" 2>&1 || true
+    log "restored Kindle framework after dashboard stop request"
+  fi
   /sbin/start statusbar >/dev/null 2>&1 || true
   rm -f "$PIDFILE" "$TMP"
   if [ "$(cat "$LOCKDIR/pid" 2>/dev/null)" = "$$" ]; then
@@ -115,18 +121,33 @@ show_battery_warning() {
 }
 
 display_image() {
-  if [ -x "$FBINK" ]; then
-    "$FBINK" -g "file=$IMG" -W GC16 >/dev/null 2>&1 || return 1
+  if [ -x "$FBINK" ] && "$FBINK" -g "file=$IMG" -W GC16 >> "$LOG" 2>&1; then
     hide_native_statusbar
     show_battery_percent "$(battery_level)"
     return 0
-  elif [ -x "$EIPS" ]; then
-    "$EIPS" -g "$IMG" >/dev/null 2>&1 || return 1
+  fi
+  if [ -x "$FBINK_FALLBACK" ] && "$FBINK_FALLBACK" -g "file=$IMG" -W GC16 >> "$LOG" 2>&1; then
     hide_native_statusbar
     show_battery_percent "$(battery_level)"
     return 0
+  fi
+  if [ -x "$EIPS" ] && "$EIPS" -f -g "$IMG" >> "$LOG" 2>&1; then
+    hide_native_statusbar
+    show_battery_percent "$(battery_level)"
+    return 0
+  fi
+  return 1
+}
+
+take_over_framework() {
+  # The Kindle home UI can repaint over framebuffer images. Keep the native
+  # framework stopped while this dashboard-only display mode is active.
+  FRAMEWORK_STOPPED=1
+  if /sbin/stop framework >> "$LOG" 2>&1; then
+    log "stopped Kindle framework for dashboard display"
+    sleep 2
   else
-    return 1
+    log "WARNING: could not stop Kindle framework; it may repaint the dashboard"
   fi
 }
 
@@ -135,6 +156,7 @@ lipc-set-prop com.lab126.wifid enable 1 >/dev/null 2>&1 || true
 wpa_cli -i wlan0 reassociate >/dev/null 2>&1 || true
 log "starting; dashboard remains awake, keeps Wi-Fi on, and refreshes every 15 minutes"
 rm -f "$STOP"
+take_over_framework
 
 # Restore the last saved dashboard before waiting for Wi-Fi after a reboot.
 if [ -s "$IMG" ]; then
