@@ -323,6 +323,12 @@ def post_usage(codex: dict) -> None:
         raise RuntimeError("Apps Script rejected the Codex usage update")
     source = "live app-server" if codex.get("source") == "app-server" else "local rollout events"
     print(f"Codex usage posted from {source}:", result.get("savedAt", "ok"))
+    credits = codex.get("credits", {})
+    if isinstance(credits, dict) and credits.get("balance") is not None:
+        try:
+            print(f"Codex account credit balance synchronized: {int(float(credits['balance']) + 0.5)} credit")
+        except (TypeError, ValueError, OverflowError):
+            pass
 
 
 def main() -> None:
