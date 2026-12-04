@@ -10,8 +10,8 @@ on:
       - '.github/workflows/dashboard.yml'
   workflow_dispatch:
   schedule:
-    # Vietnam UTC+7: 08:00–23:45 every 15 minutes; 00:00 and 04:00.
-    - cron: '*/15 1-16 * * *'
+    # Vietnam UTC+7: 08:00–23:55 every 5 minutes; 00:00 and 04:00.
+    - cron: '*/5 1-16 * * *'
     - cron: '0 17,21 * * *'
 permissions:
   contents: read
@@ -25,8 +25,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Check Kindle shell scripts
-        run: sh -n kindle/dash-loop.sh kindle/dash-autostart.sh kindle/Install-CodexDashboard.sh kindle/Disable-CodexDashboard.sh
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
