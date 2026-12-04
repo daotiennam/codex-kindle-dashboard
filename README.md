@@ -4,14 +4,14 @@ This project targets the jailbroken Kindle Paperwhite (10th generation, 1072×14
 
 ## How the screen stays current
 
-The Kindle cannot run a live web widget on its e-ink screen. The background loop fetches a newly rendered dashboard automatically and redraws the Kindle screen; no one needs to open a PNG. Codex usage is collected from the signed-in Codex account every 10 minutes, GitHub Actions builds a fresh Kindle-sized screen every 15 minutes during the day (and at 00:00 and 04:00 Vietnam time overnight), and the Kindle checks the private Pages URL every 15 minutes. The displayed values therefore advance automatically as new data is collected and published.
+The Kindle cannot run a live web widget on its e-ink screen. The background loop fetches a newly rendered dashboard automatically and redraws the Kindle screen; no one needs to open a PNG. Codex usage is collected from the signed-in Codex account every 5 minutes, GitHub Actions builds a fresh Kindle-sized screen every 5 minutes during the day (and at 00:00 and 04:00 Vietnam time overnight), and the Kindle checks the private Pages URL every minute. The displayed values advance as fresh data is collected and published; scheduled runs can be delayed by GitHub.
 
 Data flow:
 
-1. The Windows **Codex Dashboard Usage Collector** reads Codex rate limits only and sends them to the private Apps Script bridge every 10 minutes. It does not send prompts or conversation text.
+1. The Windows **Codex Dashboard Usage Collector** reads Codex rate limits only and sends them to the private Apps Script bridge every 5 minutes. It does not send prompts or conversation text.
 2. Apps Script keeps the raw usage response and returns current Codex limits, today's and tomorrow's calendar, and unfinished Google Tasks. Reads and writes require `?token=`.
 3. GitHub Actions runs `render.py` to fetch the latest bridge JSON and render `1072×1448` for the Kindle, then deploys it to the unlisted Pages path.
-4. The Kindle Upstart job runs `kindle/dash-loop.sh`, fetches that URL with a cache-busting query every 15 minutes, and redraws the e-ink display. It keeps Wi-Fi enabled and reasserts the screen-awake setting so the dashboard remains visible.
+4. The Kindle Upstart job runs `kindle/dash-loop.sh`, fetches that URL with a cache-busting query every minute, and redraws the e-ink display. It keeps Wi-Fi enabled and reasserts the screen-awake setting so the dashboard remains visible.
 
 The image is only the pixel frame used to update the e-ink panel. The information is refreshed by the automatic collector, workflow, and Kindle loop; this is not a one-time exported image.
 
@@ -25,7 +25,7 @@ The public repository is `daotiennam/codex-kindle-dashboard`. Configure these re
 
 Never commit secrets. The dashboard contains personal tasks and calendar data, so treat the unlisted Pages path as private.
 
-The schedule uses UTC: `*/15 1-16 * * *` means 08:00–23:45 Vietnam time every 15 minutes, and `0 17,21 * * *` means 00:00 and 04:00. GitHub may delay scheduled runs, so the newest data appears after the corresponding Pages deployment completes.
+The schedule uses UTC: `*/5 1-16 * * *` means 08:00–23:55 Vietnam time every 5 minutes, and `0 17,21 * * *` means 00:00 and 04:00. GitHub Actions supports a minimum five-minute interval and may delay scheduled runs, so the newest data appears after the corresponding Pages deployment completes.
 
 ## Kindle startup
 
