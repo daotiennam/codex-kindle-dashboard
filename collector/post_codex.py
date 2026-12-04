@@ -293,6 +293,12 @@ def collect_live_usage(timeout: float = 12.0) -> dict | None:
         windows.sort(key=lambda w: order[w["name"]])
         codex = {"tool": "codex", "label": "OpenAI Codex", "windows": windows,
                  "confidence": "live", "source": "app-server"}
+        # Codex app-server includes the signed-in account's credit balance in
+        # the same rate-limits response. Preserve it so the Kindle can display
+        # the actual account balance instead of a sample or placeholder.
+        credits = result.get("credits") if isinstance(result, dict) else None
+        if isinstance(credits, dict) and ("balance" in credits or credits.get("unlimited")):
+            codex["credits"] = credits
         return codex if windows else None
     finally:
         try:
