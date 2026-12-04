@@ -5,9 +5,8 @@ import argparse
 import os
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from zoneinfo import ZoneInfo
 from PIL import Image, ImageDraw, ImageFont
 
 WIDTH, HEIGHT = 1072, 1448
@@ -119,7 +118,10 @@ def normalize_usage(data):
     seven = _window(codex, {"7d", "seven_day"})
     weekly_pct = float(seven.get("pct", seven.get("percent", 0)) or 0)
     five_pct = float(five.get("pct", five.get("percent", 0)) or 0)
-    tz = ZoneInfo("Asia/Ho_Chi_Minh")
+    # Vietnam has used UTC+07:00 without daylight-saving transitions.
+    # A fixed offset also keeps rendering self-contained on Windows, where
+    # `zoneinfo` needs an extra tzdata package.
+    tz = timezone(timedelta(hours=7))
 
     def formatted_reset(window):
         reset = _parse_time(window.get("resets_at"))
@@ -131,89 +133,138 @@ def normalize_usage(data):
         "session_5h_reset": formatted_reset(five),
         "seven_day_percent": round(weekly_pct),
         "seven_day_reset": formatted_reset(seven),
+        "session_5h_reset_at": five.get("resets_at"),
+        "seven_day_reset_at": seven.get("resets_at"),
     }
     return result
 
 
+def _remaining(raw_used):
+    try:
+        return max(0, min(100, 100 - round(float(raw_used))))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _minutes_until(reset):
+    parsed = _parse_time(reset)
+    if not parsed:
+        return None
+    return max(0, round((parsed - datetime.now(timezone.utc)).total_seconds() / 60))
+
+
+def _reset_caption(reset, reset_at=None):
+    mins = _minutes_until(reset_at or reset)
+    if mins is None:
+        return f"Đặt lại: {reset or '—'}"
+    return f"Đặt lại sau {mins // 60} giờ {mins % 60:02d} phút  ·  {reset}"
+
+
 def render(data, output):
+    """Render a portrait Kindle dashboard inspired by the supplied widget mockup."""
     image = Image.new("L", (WIDTH*SCALE, HEIGHT*SCALE), WHITE)
     d = ImageDraw.Draw(image)
     usage = normalize_usage(data)
     calendar = data.get("calendar", {})
-    today = calendar.get("today", [])
-    tomorrow = calendar.get("tomorrow", [])
+    today = calendar.get("today", []) or []
+    tomorrow = calendar.get("tomorrow", []) or []
     tasks = [task for task in data.get("tasks", []) if not task.get("completed", False)]
-    today_label = data.get("today_label", "Thứ Bảy · 28/11/2026")
-    calendar_today_label = data.get("calendar_today_label", "Thứ Bảy 28/11")
-    tomorrow_label = data.get("tomorrow_label", "Thứ Sáu")
-    # Keep the centered logo below the native Kindle status bar so its Wi-Fi
-    # and battery indicators remain unobstructed.
-    header_shift = 30
-    brand_logo(d, 145 + header_shift, WIDTH - 2*MARGIN)
-    rule_y = 188 + header_shift
-    rule(d, (MARGIN, rule_y, WIDTH-MARGIN, rule_y), LIGHT, 1)
+    today_label = data.get("calendar_today_label", "LỊCH HÔM NAY")
+    tomorrow_label = data.get("tomorrow_label", "NGÀY MAI")
+    five_left = _remaining(usage.get("session_5h_percent", 0))
+    week_left = _remaining(usage.get("seven_day_percent", usage.get("weekly_percent", 0)))
+    five_reset = usage.get("session_5h_reset", "—")
+    week_reset = usage.get("seven_day_reset", "—")
+    now = datetime.now(timezone(timedelta(hours=7)))
 
-    # Two compact quota cards.
-    gap = 24
+    # Clock block on the left; account quota summary on the right.
+    text(d, (MARGIN, 86), "CODEX · TÀI KHOẢN ĐANG DÙNG", 22, True, DARK)
+    text(d, (MARGIN-4, 206), now.strftime("%H:%M"), 96, False, BLACK)
+    weekdays = ("THỨ HAI", "THỨ BA", "THỨ TƯ", "THỨ NĂM", "THỨ SÁU", "THỨ BẢY", "CHỦ NHẬT")
+    date_label = f"{weekdays[now.weekday()]} · {now:%d/%m/%Y}"
+    text(d, (MARGIN+6, 324), date_label, 24, True, DARK)
+    text(d, (MARGIN+6, 360), "Mức sử dụng được đồng bộ từ Codex", 19, False, MID)
+
+    right = WIDTH - MARGIN
+    text(d, (right, 92), "CODEX · HẠN MỨC GÓI", 22, True, DARK, anchor="ra")
+    text(d, (right, 158), f"CÒN {five_left}%", 45, True, BLACK, anchor="ra")
+    text(d, (right, 218), "hạn mức phiên 5 giờ", 23, False, DARK, anchor="ra")
+    text(d, (right, 263), f"CÒN {week_left}%  ·  HẠN MỨC TUẦN", 23, True, BLACK, anchor="ra")
+    text(d, (right, 305), _reset_caption(five_reset, usage.get("session_5h_reset_at")), 17, False, MID, anchor="ra")
+    text(d, (right, 336), f"Tuần: đặt lại {week_reset}", 17, False, MID, anchor="ra")
+
+    rule(d, (MARGIN, 397, WIDTH-MARGIN, 397), LIGHT, 2)
+
+    # Large, glanceable quota meters with a full dark bar meaning more remains.
+    gap = 38
     card_w = (WIDTH-2*MARGIN-gap)//2
-    y1 = 223 + header_shift
-    cards = [
-        (MARGIN, "PHIÊN 5 GIỜ", usage.get("session_5h_percent", 0), usage.get("session_5h_reset", "—")),
-        (MARGIN+card_w+gap, "TUẦN 7 NGÀY", usage.get("seven_day_percent", 0), usage.get("seven_day_reset", "—")),
+    for x, title, remaining, reset in (
+        (MARGIN, "PHIÊN 5 GIỜ", five_left, five_reset),
+        (MARGIN+card_w+gap, "TUẦN 7 NGÀY", week_left, week_reset),
+    ):
+        text(d, (x+8, 456), title, 32, True, BLACK)
+        text(d, (x+card_w-8, 456), f"CÒN {remaining}%", 32, True, DARK, anchor="ra")
+        bar(d, x+8, 515, card_w-16, 26, remaining)
+        caption = f"Đặt lại: {reset}"
+        text(d, (x+8, 570), text_fit(d, caption, card_w-16, 22), 22, False, DARK)
+
+    rule(d, (MARGIN, 635, WIDTH-MARGIN, 635), LIGHT, 2)
+
+    # Utility row echoes the four compact status panels in the reference.
+    columns = [MARGIN, MARGIN+250, MARGIN+500, MARGIN+750]
+    stats = [
+        ("PHIÊN", f"{five_left}%", "còn lại"),
+        ("TUẦN", f"{week_left}%", "còn lại"),
+        ("ĐẶT LẠI", five_reset.split("·")[-1].strip() if "·" in five_reset else five_reset, "phiên 5 giờ"),
+        ("ĐỒNG BỘ", now.strftime("%H:%M"), "Codex"),
     ]
-    for x, title, raw_used_pct, reset in cards:
-        remaining_pct = 100 - max(0, min(100, int(raw_used_pct)))
-        text(d, (x+24, y1+22), title, 29, True)
-        text(d, (x+card_w-24, y1+22), f"CÒN {remaining_pct}%", 27, True, ACCENT, anchor="ra")
-        bar(d, x+24, y1+75, card_w-48, 22, remaining_pct)
-        text(d, (x+24, y1+132), f"Đặt lại: {reset}", 21, False, DARK)
-    section_rule_y = 420 + header_shift
-    rule(d, (MARGIN, section_rule_y, WIDTH-MARGIN, section_rule_y), LIGHT, 1)
+    for x, (label, value, note) in zip(columns, stats):
+        text(d, (x, 680), label, 18, True, DARK)
+        text(d, (x, 730), value, 27, True, BLACK)
+        text(d, (x, 764), note, 17, False, MID)
 
-    # Task panel shows the two overdue items first; the heading retains total open count.
-    tasks_top, tasks_bottom = 452 + header_shift, 700 + header_shift
+    rule(d, (MARGIN, 814, WIDTH-MARGIN, 814), LIGHT, 2)
+
+    # Keep the existing personal dashboard content beneath the Codex widgets.
     overdue = sum(1 for task in tasks if task.get("overdue"))
-    section_text(d, (MARGIN+12, tasks_top+23), "VIỆC CẦN LÀM", 31, True)
-    count_label = f"{len(tasks)} việc" + (f" · {overdue} quá hạn" if overdue else "")
-    section_text(d, (WIDTH-MARGIN-12, tasks_top+28), count_label, 21, False, DARK, anchor="ra")
-    rule(d, (MARGIN+12, tasks_top+63, WIDTH-MARGIN-12, tasks_top+63), BLACK, 2)
-    task_y = tasks_top + 73
-    for task in tasks[:2]:
-        box = (MARGIN+10, task_y+10, MARGIN+38, task_y+38)
-        d.rectangle(tuple(v*SCALE for v in box), outline=BLACK, width=2*SCALE,
-                    fill=BLACK if task.get("completed") else WHITE)
-        task_title = section_text_fit(d, task.get("title", ""), WIDTH-300 if task.get("overdue") else WIDTH-150, 22)
-        section_text(d, (MARGIN+58, task_y+7), task_title, 22)
+    count = f"{len(tasks)} việc" + (f" · {overdue} quá hạn" if overdue else "")
+    section_text(d, (MARGIN+8, 862), "VIỆC CẦN LÀM", 31, True)
+    section_text(d, (WIDTH-MARGIN-8, 868), count, 21, False, DARK, anchor="ra")
+    rule(d, (MARGIN+8, 910, WIDTH-MARGIN-8, 910), BLACK, 2)
+    task_y = 930
+    if not tasks:
+        section_text(d, (MARGIN+8, task_y), "Không có việc đang mở.", 24, False, MID)
+    for task in tasks[:3]:
+        title = section_text_fit(d, task.get("title", ""), WIDTH-2*MARGIN-56, 20)
+        section_text(d, (MARGIN+8, task_y), "□", 27, False, BLACK)
+        section_text(d, (MARGIN+48, task_y), title, 20)
         if task.get("overdue"):
-            section_text(d, (WIDTH-MARGIN-75, task_y+8), "QUÁ HẠN", 16, True, BLACK, anchor="ma")
-        rule(d, (MARGIN+12, task_y+51, WIDTH-MARGIN-12, task_y+51), LIGHT, 1)
-        task_y += 63
-    rule(d, (MARGIN, tasks_bottom, WIDTH-MARGIN, tasks_bottom), LIGHT, 1)
+            section_text(d, (WIDTH-MARGIN-8, task_y), "QUÁ HẠN", 15, True, BLACK, anchor="ra")
+        rule(d, (MARGIN+8, task_y+45, WIDTH-MARGIN-8, task_y+45), LIGHT, 1)
+        task_y += 58
 
-    # Calendar below tasks; tomorrow is a quiet secondary strip at the bottom.
-    section_text(d, (MARGIN+12, 904), "LỊCH HÔM NAY", 30, True)
-    section_text(d, (WIDTH-MARGIN-12, 910), calendar_today_label, 21, True, DARK, anchor="ra")
-    rule(d, (MARGIN+12, 947, WIDTH-MARGIN-12, 947), BLACK, 2)
+    rule(d, (MARGIN, 1120, WIDTH-MARGIN, 1120), LIGHT, 2)
+    section_text(d, (MARGIN+8, 1150), "LỊCH HÔM NAY", 29, True)
+    section_text(d, (WIDTH-MARGIN-8, 1157), today_label, 20, True, DARK, anchor="ra")
+    rule(d, (MARGIN+8, 1193, WIDTH-MARGIN-8, 1193), BLACK, 2)
     if today:
-        row_y = 973
-        for event in today[:3]:
-            section_text(d, (MARGIN+12, row_y), event.get("time", ""), 25, True)
-            section_text(d, (MARGIN+132, row_y), section_text_fit(d, event.get("title", ""), WIDTH-220, 25), 25)
-            rule(d, (MARGIN+12, row_y+43, WIDTH-MARGIN-12, row_y+43), LIGHT, 1)
-            row_y += 61
+        y = 1210
+        for event in today[:2]:
+            event_time = str(event.get("time", ""))
+            section_text(d, (MARGIN+8, y), event_time, 22, True)
+            section_text(d, (MARGIN+120, y), section_text_fit(d, event.get("title", ""), WIDTH-2*MARGIN-140, 22), 22)
+            y += 45
     else:
-        section_text(d, (MARGIN+12, 975), "Không có sự kiện nào.", 24, False, MID)
+        section_text(d, (MARGIN+8, 1215), "Không có sự kiện nào.", 23, False, MID)
 
-    section_text(d, (MARGIN+12, 1300), f"NGÀY MAI · {tomorrow_label.upper()}", 25, True, MID)
-    rule(d, (MARGIN+12, 1342, WIDTH-MARGIN-12, 1342), MID, 2)
+    section_text(d, (MARGIN+8, 1350), f"{tomorrow_label.upper()}", 22, True, MID)
+    rule(d, (MARGIN+8, 1385, WIDTH-MARGIN-8, 1385), MID, 2)
     if tomorrow:
-        row_y = 1360
-        for event in tomorrow[:2]:
-            section_text(d, (MARGIN+12, row_y), event.get("time", ""), 23, True, MID)
-            section_text(d, (MARGIN+132, row_y), section_text_fit(d, event.get("title", ""), WIDTH-220, 23), 23, False, MID)
-            row_y += 50
+        event = tomorrow[0]
+        value = f"{event.get('time', '')}  {event.get('title', '')}".strip()
+        section_text(d, (MARGIN+8, 1394), section_text_fit(d, value, WIDTH-2*MARGIN-16, 20), 20, False, MID)
     else:
-        section_text(d, (MARGIN+12, 1360), "Chưa có lịch.", 24, False, MID)
+        section_text(d, (MARGIN+8, 1394), "Chưa có lịch.", 20, False, MID)
 
     image.resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS).save(output, format="PNG", optimize=True)
 
