@@ -10,8 +10,8 @@ on:
       - '.github/workflows/dashboard.yml'
   workflow_dispatch:
   schedule:
-    # Every 5 minutes, all day; offset from :00 to reduce queue delays.
-    - cron: '3-58/5 * * * *'
+    # Every 5 minutes, all day.
+    - cron: '*/5 * * * *'
 permissions:
   contents: read
   pages: write
